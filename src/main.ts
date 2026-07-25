@@ -2,7 +2,11 @@
  * main.ts — browser entry point
  */
 import { Spectrum }    from './Spectrum.js'
-import { loadTape }    from './tape/TapeLoader.js'
+import { loadTape }         from './tape/TapeLoader.js'
+import {
+  addToHistory, getHistory, removeFromHistory,
+  decodeSnapshot, formatDate, type HistoryEntry,
+} from './snapshot/SnapshotHistory.js'
 import { DebugPanel } from './debugger/DebugPanel.js'
 
 const canvas    = document.getElementById('screen')    as HTMLCanvasElement
@@ -88,7 +92,10 @@ async function loadSnapshot(file: File): Promise<void> {
   try {
     const buf  = await file.arrayBuffer()
     const wasRunning = spectrum.isRunning()
-    spectrum.loadSnapshot(new Uint8Array(buf), file.name)
+    const snapData = new Uint8Array(buf)
+    spectrum.loadSnapshot(snapData, file.name)
+    addToHistory(file.name, snapData)
+    renderHistory()
     setStatus(`Snapshot: ${file.name} loaded`, '#00d75f')
     btnStart.disabled = false
     btnStop.disabled  = false
@@ -123,6 +130,71 @@ btnSnap.addEventListener('click', () => snapInput.click())
 snapInput.addEventListener('change', () => {
   const f = snapInput.files?.[0]; if (f) loadSnapshot(f)
 })
+
+// ── Snapshot history panel ─────────────────────────────────────────
+
+const historyPanel = document.getElementById('history-panel')!
+const historyList  = document.getElementById('history-list')!
+const btnHistory = document.getElementById('btn-history')! as HTMLButtonElement
+
+btnHistory.addEventListener('click', () => {
+  const hidden = historyPanel.style.display === 'none' || historyPanel.style.display === ''
+  historyPanel.style.display = hidden ? 'block' : 'none'
+})
+
+function renderHistory(): void {
+  const entries = getHistory()
+  btnHistory.disabled = entries.length === 0
+
+  if (entries.length === 0) {
+    historyList.innerHTML = '<div style="color:#555;padding:6px 0">No recent snapshots</div>'
+    return
+  }
+
+  historyList.innerHTML = entries.map((e: HistoryEntry) => `
+    <div class="hist-entry" data-name="${e.name}">
+      <div class="hist-info">
+        <span class="hist-name">${e.name}</span>
+        <span class="hist-date">${formatDate(e.date)}</span>
+      </div>
+      <div class="hist-actions">
+        <button class="hist-load" data-name="${e.name}">▶ Load</button>
+        <button class="hist-del"  data-name="${e.name}">✕</button>
+      </div>
+    </div>
+  `).join('')
+
+  // Load button
+  historyList.querySelectorAll<HTMLButtonElement>('.hist-load').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const entry = getHistory().find(e => e.name === btn.dataset['name'])
+      if (!entry) return
+      try {
+        const data = decodeSnapshot(entry.data)
+        spectrum.loadSnapshot(data, entry.name)
+        addToHistory(entry.name, data)  // bump to top
+        renderHistory()
+        setStatus(`Snapshot: ${entry.name} loaded`, '#00d75f')
+        const wasRunning = spectrum.isRunning()
+        if (!wasRunning) { spectrum.start(); btnStart.disabled = true; btnStop.disabled = false }
+        historyPanel.style.display = 'none'
+      } catch (err) {
+        setStatus(`Error loading snapshot: ${err}`, '#d75f5f')
+      }
+    })
+  })
+
+  // Delete button
+  historyList.querySelectorAll<HTMLButtonElement>('.hist-del').forEach(btn => {
+    btn.addEventListener('click', () => {
+      removeFromHistory(btn.dataset['name'] ?? '')
+      renderHistory()
+    })
+  })
+}
+
+// Initial render
+renderHistory()
 
 // ── Smart drag & drop — auto-detects file type ────────────────────
 

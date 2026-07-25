@@ -209,9 +209,9 @@ export class FrameLoop {
     }
 
     // Update FPS once per second of real time
-    const elapsedReal = now - this.fpsWindowStart
-    if (elapsedReal >= 1000) {
-      this.fps = Math.round(this.fpsFrameCount * 1000 / elapsedReal)
+    const fpsElapsed = now - this.fpsWindowStart
+    if (fpsElapsed >= 1000) {
+      this.fps = Math.round(this.fpsFrameCount * 1000 / fpsElapsed)
       this.fpsFrameCount = 0
       this.fpsWindowStart = now
     }

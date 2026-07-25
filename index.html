@@ -145,6 +145,44 @@
     .kbd-note  { margin-top: 8px; color: #666; font-size: .68rem; line-height: 1.5; }
 
     footer { margin-top: auto; font-size: .68rem; color: #444; }
+
+    /* ── Snapshot history ───────────────────────────────────── */
+    #history-panel {
+      background: #1a1a1a;
+      border: 1px solid #444;
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .hist-entry {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 14px;
+      border-bottom: 1px solid #2a2a2a;
+      gap: 10px;
+      font-family: 'Courier New', monospace;
+      font-size: 12px;
+    }
+    .hist-entry:last-child { border-bottom: none; }
+    .hist-entry:hover { background: #222; }
+    .hist-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .hist-name { color: #e0e0e0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .hist-date { color: #555; font-size: 11px; }
+    .hist-actions { display: flex; gap: 6px; flex-shrink: 0; }
+    .hist-load {
+      padding: 3px 12px;
+      background: #2a2a2a; border: 1px solid #00d75f;
+      color: #00d75f; border-radius: 3px;
+      font-family: inherit; font-size: 11px; cursor: pointer;
+    }
+    .hist-load:hover { background: #00d75f18; }
+    .hist-del {
+      padding: 3px 8px;
+      background: #2a2a2a; border: 1px solid #444;
+      color: #555; border-radius: 3px;
+      font-family: inherit; font-size: 11px; cursor: pointer;
+    }
+    .hist-del:hover { border-color: #d75f5f; color: #d75f5f; }
   </style>
 </head>
 <body>
@@ -182,7 +220,8 @@
   <!-- Main controls -->
   <div class="controls">
     <button id="btn-load"  class="primary">📂 Load ROM</button>
-    <button id="btn-snap"  class="accent"  disabled>🎮 Load Snapshot</button>
+    <button id="btn-snap"    class="accent"  disabled>🎮 Load Snapshot</button>
+    <button id="btn-history" class="accent"  disabled>🕐 Recent</button>
     <button id="btn-tape"  class="accent"  disabled>📼 Load Tape</button>
     <button id="btn-start" disabled>▶ Start</button>
     <button id="btn-stop"  disabled>⏹ Stop</button>
@@ -286,6 +325,11 @@
   <input type="file" id="rom-input"  accept=".rom,.bin"           style="display:none" />
   <input type="file" id="snap-input" accept=".z80,.sna,.Z80,.SNA" style="display:none" />
   <input type="file" id="tape-input" accept=".tap,.tzx,.TAP,.TZX" style="display:none" />
+
+  <!-- Snapshot history panel -->
+  <div id="history-panel" style="display:none;width:640px;margin:0 auto">
+    <div id="history-list"></div>
+  </div>
 
   <!-- Tape panel -->
   <div id="tape-panel" style="display:none;width:640px;margin:0 auto;background:#1a1a1a;border:1px solid #444;border-radius:4px;padding:10px 14px;font-family:'Courier New',monospace;font-size:12px;color:#c8c8c8">
