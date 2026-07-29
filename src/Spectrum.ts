@@ -109,4 +109,8 @@ export class Spectrum {
 
   /** Real measured frames per second (updated once per second) */
   get fps(): number { return this.loop.fps }
+
+  /** CRT filter mode: 'off' | 'scanlines' | 'full' */
+  get crt(): string       { return this.renderer.crtMode }
+  set crt(v: string)      { this.renderer.crtMode = v as import('./ula/Renderer.js').CRTMode }
 }

@@ -512,6 +512,17 @@ speedSelect.addEventListener('change', () => {
   spectrum.speed = parseFloat(speedSelect.value)
 })
 
+// ── CRT filter ─────────────────────────────────────────────────────
+
+const crtSelect = document.getElementById('crt-select') as HTMLSelectElement
+
+crtSelect.addEventListener('change', () => {
+  spectrum.crt = crtSelect.value
+  // When CRT is on, disable pixelated rendering for smoother look
+  const canvas = document.getElementById('screen') as HTMLCanvasElement
+  canvas.style.imageRendering = crtSelect.value === 'off' ? 'pixelated' : 'auto'
+})
+
 // Real FPS counter — reads measured value from FrameLoop every 500ms
 setInterval(() => {
   if (!spectrum.isRunning()) { fpsDisplay.textContent = ''; return }
