@@ -174,7 +174,7 @@ interface TurboParams {
 
 function buildTurboPulses(data: Uint8Array, p: TurboParams): Uint32Array {
   const dataBits   = (data.length - 1) * 8 + p.usedBits
-  const totalPulses = p.pilotLen + 2 + dataBits * 2 + (p.pauseMs > 0 ? 1 : 0)
+  const totalPulses = p.pilotLen + 2 + dataBits * 2 + 1  // always includes closing pulse
   const pulses = new Uint32Array(totalPulses)
   let pi = 0
 
@@ -192,7 +192,11 @@ function buildTurboPulses(data: Uint8Array, p: TurboParams): Uint32Array {
     }
   }
 
-  if (p.pauseMs > 0) pulses[pi++] = p.pauseMs * 3500
+  // Per TZX spec, pause=0 means no inter-block pause.
+  // However, custom loaders need to see the final LOW edge to detect
+  // end-of-block. We always add at least a minimal closing pulse (1ms)
+  // so the EAR level toggles and the loader can detect tape end.
+  pulses[pi++] = p.pauseMs > 0 ? p.pauseMs * 3500 : 3500  // min 1ms
 
   return pulses.slice(0, pi)
 }
@@ -203,7 +207,7 @@ interface PureDataParams {
 
 function buildPureDataPulses(data: Uint8Array, p: PureDataParams): Uint32Array {
   const dataBits   = (data.length - 1) * 8 + p.usedBits
-  const totalPulses = dataBits * 2 + (p.pauseMs > 0 ? 1 : 0)
+  const totalPulses = dataBits * 2 + 1  // always includes closing pulse
   const pulses = new Uint32Array(totalPulses)
   let pi = 0
 

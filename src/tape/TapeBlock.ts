@@ -47,7 +47,7 @@ export function dataToPulses(
   // Calculate total pulse count:
   // pilot pulses + 2 sync + (8*2 pulses per byte except last) + (usedBits*2 for last) + pause
   const dataBits  = (data.length - 1) * 8 + usedBits
-  const totalPulses = pilotLen + 2 + dataBits * 2 + (pauseMs > 0 ? 1 : 0)
+  const totalPulses = pilotLen + 2 + dataBits * 2 + 1  // always includes closing pulse
 
   const pulses = new Uint32Array(totalPulses)
   let pi = 0
@@ -71,9 +71,9 @@ export function dataToPulses(
   }
 
   // Pause (converted from ms to T-states at 3.5 MHz)
-  if (pauseMs > 0) {
-    pulses[pi++] = pauseMs * 3500
-  }
+  // Always add a closing pulse so custom loaders detect end-of-block.
+  // pause=0 gets a minimal 1ms pulse (3500T) instead of nothing.
+  pulses[pi++] = pauseMs > 0 ? pauseMs * 3500 : 3500
 
   return pulses.slice(0, pi)
 }

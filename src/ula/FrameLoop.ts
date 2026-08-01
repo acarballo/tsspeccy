@@ -102,17 +102,42 @@ export class FrameLoop {
 
     let framesRun = 0
 
+    // After tape finishes, keep running until CPU leaves ROM (PC >= 0x4000)
+    // This allows games to complete their post-load initialisation
+    // (drawing title screens via ROM routines etc.) before we hand back.
+    const POST_LOAD_MAX = 3000  // max extra frames after tape ends (~60s at 50Hz)
+    let tapeFinished    = false
+    let postLoadFrames  = 0
+    let stableFrames    = 0
+
     const runChunk = (): void => {
       const chunkStart = performance.now()
 
       while (true) {
-        // Check tape finished
-        if (this.tape.state === 'finished' || this.tape.state === 'stopped') {
-          this.ula.renderFrame()
-          this.renderer.drawFrame()
-          if (wasRunning) this.start()
-          onDone?.()
-          return
+        // Tape just finished — start post-load countdown
+        if (!tapeFinished &&
+            (this.tape.state === 'finished' || this.tape.state === 'stopped')) {
+          tapeFinished = true
+        }
+
+        // Post-load: keep running until the game is stable in RAM.
+        // We wait for PC in RAM + IFF1 enabled for 5 consecutive frames,
+        // which indicates the game is in its main loop (not still initialising).
+        // OR timeout after POST_LOAD_MAX frames.
+        if (tapeFinished) {
+          const inGame = this.cpu.regs.PC >= 0x4000
+          const stable = inGame && this.cpu.regs.IFF1
+          if (stable) stableFrames++
+          else        stableFrames = 0
+
+          if (stableFrames >= 5 || postLoadFrames >= POST_LOAD_MAX) {
+            this.ula.renderFrame()
+            this.renderer.drawFrame()
+            if (wasRunning) this.start()
+            onDone?.()
+            return
+          }
+          postLoadFrames++
         }
 
         // Safety limit
@@ -136,7 +161,10 @@ export class FrameLoop {
         if (performance.now() - chunkStart >= FrameLoop.TURBO_CHUNK_MS) {
           // Report progress
           const block = (this.tape as any).blockIndex as number ?? 0
-          onProgress?.(block, this.tape.totalBlocks(), this.tape.currentBlock()?.description ?? '')
+          const desc  = tapeFinished
+            ? `Initialising… (${postLoadFrames}/${POST_LOAD_MAX})`
+            : this.tape.currentBlock()?.description ?? ''
+          onProgress?.(block, this.tape.totalBlocks(), desc)
           // Render current frame so user can see loading progress
           this.ula.renderFrame()
           this.renderer.drawFrame()

@@ -114,6 +114,12 @@ export class TapePlayer {
         continue
       }
 
+      // Skip zero-duration pulses (can occur with pause=0ms blocks)
+      if (pulseDuration === 0) {
+        this.pulseIndex++
+        continue
+      }
+
       if (this.tstateCount < pulseDuration) break
 
       // Pulse completed — toggle level and advance
