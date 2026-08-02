@@ -512,6 +512,22 @@ speedSelect.addEventListener('change', () => {
   spectrum.speed = parseFloat(speedSelect.value)
 })
 
+// ── Audio preset + volume ──────────────────────────────────────────
+
+const audioPreset  = document.getElementById('audio-preset')  as HTMLSelectElement
+const volumeSlider = document.getElementById('volume-slider')  as HTMLInputElement
+const volumeLabel  = document.getElementById('volume-label')   as HTMLSpanElement
+
+audioPreset.addEventListener('change', () => {
+  spectrum.beeper.applyPreset(audioPreset.value as import('./audio/Beeper.js').AudioPreset)
+})
+
+volumeSlider.addEventListener('input', () => {
+  const v = parseInt(volumeSlider.value) / 100
+  spectrum.beeper.setVolume(v)
+  volumeLabel.textContent = `${volumeSlider.value}%`
+})
+
 // ── CRT filter ─────────────────────────────────────────────────────
 
 const crtSelect = document.getElementById('crt-select') as HTMLSelectElement

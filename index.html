@@ -233,6 +233,19 @@
 
   <!-- Settings: speed + scale on one line -->
   <div class="settings-bar">
+    <label>🔊 Sound:</label>
+    <select id="audio-preset">
+      <option value="raw">Raw</option>
+      <option value="tv" selected>TV speaker</option>
+      <option value="monitor">Monitor</option>
+      <option value="warm">Warm</option>
+    </select>
+    <input type="range" id="volume-slider" min="0" max="100" value="80"
+      style="width:70px;accent-color:#00d7d7;cursor:pointer" title="Volume">
+    <span id="volume-label" style="color:#555;font-size:.72rem;min-width:2.5em">80%</span>
+
+    <span style="width:1px;height:16px;background:#444;margin:0 4px"></span>
+
     <label for="speed-select">⏱ Speed:</label>
     <select id="speed-select">
       <option value="0.5">× 0.5 — Slow</option>

@@ -5,35 +5,84 @@
  * port 0xFE. Every time the CPU writes to that port, the speaker
  * toggles between two voltage levels, producing a square wave.
  *
- * Emulation strategy (ScriptProcessorNode / AudioWorklet would be more
- * accurate, but AudioWorkletNode requires a separate .js file which
- * complicates the Vite build). We use a ScriptProcessorNode accumulating
- * level changes per T-state and synthesising audio at fill time.
+ * Audio chain:
+ *   ScriptProcessor → HighPass (DC removal) → LowPass (speaker sim)
+ *                   → DynamicsCompressor (loudness) → Gain → destination
  *
- * The Spectrum runs at 3,500,000 T-states/second.
- * A typical audio sample rate is 44100 Hz.
- * → 1 audio sample = 3,500,000 / 44100 ≈ 79.4 T-states
+ * Filter presets simulate different output devices:
+ *   'raw'      — unfiltered square wave (original behaviour)
+ *   'tv'       — small TV speaker (most authentic for 48K era)
+ *   'monitor'  — monitor speaker, slightly warmer
+ *   'warm'     — enhanced bass, pleasantly rounded
  */
 
-const TSTATE_RATE   = 3_500_000   // Z80 clock
-const BUFFER_SIZE   = 2048        // ScriptProcessorNode buffer (samples)
+const TSTATE_RATE = 3_500_000
+const BUFFER_SIZE = 2048
+
+export type AudioPreset = 'raw' | 'tv' | 'monitor' | 'warm'
+
+interface PresetConfig {
+  label:       string
+  highpassHz:  number    // DC-block / low rumble cutoff
+  lowpassHz:   number    // speaker bandwidth limit
+  lowpassQ:    number    // resonance at cutoff (slight peak = speaker cone)
+  gain:        number    // output level
+  compress:    boolean   // enable dynamics compressor
+}
+
+const PRESETS: Record<AudioPreset, PresetConfig> = {
+  raw: {
+    label: 'Raw (square wave)',
+    highpassHz: 0,
+    lowpassHz:  20000,
+    lowpassQ:   0.5,
+    gain:       0.30,
+    compress:   false,
+  },
+  tv: {
+    label: 'TV speaker (authentic)',
+    highpassHz: 300,    // small TV had poor bass response
+    lowpassHz:  3500,   // TV speaker top end limited ~3-4 kHz
+    lowpassQ:   1.8,    // slight resonance at cutoff (boxy TV sound)
+    gain:       0.55,
+    compress:   true,
+  },
+  monitor: {
+    label: 'Monitor speaker',
+    highpassHz: 120,    // removes DC and very low rumble
+    lowpassHz:  6000,   // wider bandwidth than TV
+    lowpassQ:   1.2,
+    gain:       0.45,
+    compress:   true,
+  },
+  warm: {
+    label: 'Warm (enhanced bass)',
+    highpassHz: 60,     // allow more bass through
+    lowpassHz:  4500,
+    lowpassQ:   0.8,    // gentle rolloff, no resonance peak
+    gain:       0.50,
+    compress:   true,
+  },
+}
 
 export class Beeper {
-  private ctx:       AudioContext | null = null
-  private processor: ScriptProcessorNode | null = null
-  private gainNode:  GainNode | null = null
+  private ctx:        AudioContext | null = null
+  private processor:  ScriptProcessorNode | null = null
+  private gainNode:   GainNode | null = null
+  private highpass:   BiquadFilterNode | null = null
+  private lowpass:    BiquadFilterNode | null = null
+  private compressor: DynamicsCompressorNode | null = null
 
-  /** Current speaker level: 0 or 1 */
   private level = 0
-
-  /** Ring buffer of (tstate, level) transitions within the current frame */
   private transitions: Array<{ tstate: number; level: number }> = []
-
-  /** T-state of the start of the current audio frame */
   private frameStart = 0
-
-  /** Total T-states per video frame (used for time mapping) */
   private tstatesPerFrame: number
+
+  /** Current audio preset */
+  preset: AudioPreset = 'tv'
+
+  /** Master volume 0–1 */
+  volume = 0.8
 
   constructor(tstatesPerFrame = 69888) {
     this.tstatesPerFrame = tstatesPerFrame
@@ -45,33 +94,118 @@ export class Beeper {
 
   start(): void {
     if (this.ctx) return
-
     this.ctx = new AudioContext()
-
-    this.gainNode = this.ctx.createGain()
-    this.gainNode.gain.value = 0.3  // volume: 30%
-    this.gainNode.connect(this.ctx.destination)
-
-    // ScriptProcessorNode is deprecated but works universally without
-    // needing a separate AudioWorklet file. Fine for emulation purposes.
-    this.processor = this.ctx.createScriptProcessor(BUFFER_SIZE, 0, 1)
-    this.processor.onaudioprocess = (e) => this.fill(e)
-    this.processor.connect(this.gainNode)
+    this.buildChain()
   }
 
   stop(): void {
     this.processor?.disconnect()
+    this.highpass?.disconnect()
+    this.lowpass?.disconnect()
+    this.compressor?.disconnect()
     this.gainNode?.disconnect()
     this.ctx?.close()
-    this.ctx       = null
-    this.processor = null
-    this.gainNode  = null
+    this.ctx        = null
+    this.processor  = null
+    this.highpass   = null
+    this.lowpass    = null
+    this.compressor = null
+    this.gainNode   = null
     this.transitions = []
   }
 
+  resume(): void { this.ctx?.resume() }
+  isRunning(): boolean { return this.ctx !== null }
+
+  /** Apply a new preset (can be called while running) */
+  applyPreset(preset: AudioPreset): void {
+    this.preset = preset
+    if (!this.ctx) return
+    const cfg = PRESETS[preset]
+
+    if (this.highpass) {
+      this.highpass.frequency.setTargetAtTime(cfg.highpassHz || 1, this.ctx.currentTime, 0.01)
+    }
+    if (this.lowpass) {
+      this.lowpass.frequency.setTargetAtTime(cfg.lowpassHz, this.ctx.currentTime, 0.01)
+      this.lowpass.Q.setTargetAtTime(cfg.lowpassQ, this.ctx.currentTime, 0.01)
+    }
+    if (this.gainNode) {
+      this.gainNode.gain.setTargetAtTime(cfg.gain * this.volume, this.ctx.currentTime, 0.01)
+    }
+  }
+
+  /** Set master volume 0–1 */
+  setVolume(v: number): void {
+    this.volume = Math.max(0, Math.min(1, v))
+    if (this.gainNode && this.ctx) {
+      const cfg = PRESETS[this.preset]
+      this.gainNode.gain.setTargetAtTime(cfg.gain * this.volume, this.ctx.currentTime, 0.01)
+    }
+  }
+
+  static presetList(): Array<{ id: AudioPreset; label: string }> {
+    return (Object.keys(PRESETS) as AudioPreset[]).map(id => ({
+      id, label: PRESETS[id].label,
+    }))
+  }
+
   // ─────────────────────────────────────────────────────────────────
-  // Called by IOBus on every write to port 0xFE
-  // tstate: current CPU T-state within the frame (0 to tstatesPerFrame)
+  // Audio chain builder
+  // ─────────────────────────────────────────────────────────────────
+
+  private buildChain(): void {
+    if (!this.ctx) return
+    const cfg = PRESETS[this.preset]
+
+    // 1. ScriptProcessor — synthesises the square wave
+    this.processor = this.ctx.createScriptProcessor(BUFFER_SIZE, 0, 1)
+    this.processor.onaudioprocess = (e) => this.fill(e)
+
+    // 2. High-pass — removes DC component and very low frequencies
+    //    DC offset in a square wave causes clicks when the level
+    //    changes and can saturate the next filter stage
+    this.highpass = this.ctx.createBiquadFilter()
+    this.highpass.type = 'highpass'
+    this.highpass.frequency.value = cfg.highpassHz || 1
+    this.highpass.Q.value = 0.707  // Butterworth (flat passband)
+
+    // 3. Low-pass — simulates speaker bandwidth
+    //    The resonance peak (Q > 1) adds a slight "honk" at the
+    //    cutoff frequency, characteristic of small speakers
+    this.lowpass = this.ctx.createBiquadFilter()
+    this.lowpass.type = 'lowpass'
+    this.lowpass.frequency.value = cfg.lowpassHz
+    this.lowpass.Q.value = cfg.lowpassQ
+
+    // 4. Dynamics compressor — limits peaks, adds perceived loudness
+    this.compressor = this.ctx.createDynamicsCompressor()
+    this.compressor.threshold.value = -18   // dB
+    this.compressor.knee.value       = 6
+    this.compressor.ratio.value      = 4
+    this.compressor.attack.value     = 0.003
+    this.compressor.release.value    = 0.15
+
+    // 5. Gain — final volume control
+    this.gainNode = this.ctx.createGain()
+    this.gainNode.gain.value = cfg.gain * this.volume
+
+    // Connect chain
+    this.processor.connect(this.highpass)
+    this.highpass.connect(this.lowpass)
+
+    if (cfg.compress) {
+      this.lowpass.connect(this.compressor)
+      this.compressor.connect(this.gainNode)
+    } else {
+      this.lowpass.connect(this.gainNode)
+    }
+
+    this.gainNode.connect(this.ctx.destination)
+  }
+
+  // ─────────────────────────────────────────────────────────────────
+  // Port write / frame callbacks
   // ─────────────────────────────────────────────────────────────────
 
   writePort(value: number, tstate: number): void {
@@ -82,32 +216,26 @@ export class Beeper {
     }
   }
 
-  // ─────────────────────────────────────────────────────────────────
-  // Called by FrameLoop at the end of each video frame
-  // Flushes transitions for the next fill() call
-  // ─────────────────────────────────────────────────────────────────
-
   endFrame(frameTstates: number): void {
     this.frameStart = frameTstates
   }
 
   // ─────────────────────────────────────────────────────────────────
-  // ScriptProcessorNode callback — synthesise audio samples
+  // ScriptProcessorNode callback
   // ─────────────────────────────────────────────────────────────────
 
   private fill(e: AudioProcessingEvent): void {
     if (!this.ctx) return
-    const out      = e.outputBuffer.getChannelData(0)
-    const sampleRate = this.ctx.sampleRate
+    const out              = e.outputBuffer.getChannelData(0)
+    const sampleRate       = this.ctx.sampleRate
     const tstatesPerSample = TSTATE_RATE / sampleRate
 
     let currentLevel = this.level
-    let ti = 0  // transition index
+    let ti = 0
 
     for (let i = 0; i < out.length; i++) {
       const sampleTstate = i * tstatesPerSample
 
-      // Apply any transitions that occurred before this sample
       while (ti < this.transitions.length) {
         const t = this.transitions[ti]!
         if (t.tstate <= sampleTstate) {
@@ -116,21 +244,9 @@ export class Beeper {
         } else break
       }
 
-      // Square wave: 0 → -0.5, 1 → +0.5
       out[i] = currentLevel === 1 ? 0.5 : -0.5
     }
 
-    // Discard consumed transitions
     this.transitions.splice(0, ti)
   }
-
-  // ─────────────────────────────────────────────────────────────────
-  // Resume AudioContext (browsers suspend it until user gesture)
-  // ─────────────────────────────────────────────────────────────────
-
-  resume(): void {
-    this.ctx?.resume()
-  }
-
-  isRunning(): boolean { return this.ctx !== null }
 }
