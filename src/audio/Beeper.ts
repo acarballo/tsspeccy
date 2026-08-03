@@ -95,6 +95,9 @@ export class Beeper {
   start(): void {
     if (this.ctx) return
     this.ctx = new AudioContext()
+    this.totalTstates      = 0
+    this.bufferStartTstate = 0
+    this.transitions       = []
     this.buildChain()
   }
 
@@ -208,16 +211,23 @@ export class Beeper {
   // Port write / frame callbacks
   // ─────────────────────────────────────────────────────────────────
 
-  writePort(value: number, tstate: number): void {
+  writePort(value: number, frameTstate: number): void {
     const newLevel = (value >> 4) & 1
     if (newLevel !== this.level) {
       this.level = newLevel
-      this.transitions.push({ tstate, level: newLevel })
+      // Store absolute T-state so fill() can compare regardless of
+      // how many frames have elapsed since this transition was queued
+      this.transitions.push({ tstate: this.totalTstates + frameTstate, level: newLevel })
     }
   }
 
+  /** Total T-states elapsed across all frames — used for absolute timing */
+  private totalTstates = 0
+  /** T-state position of the start of the current audio buffer */
+  private bufferStartTstate = 0
+
   endFrame(frameTstates: number): void {
-    this.frameStart = frameTstates
+    this.totalTstates += frameTstates
   }
 
   // ─────────────────────────────────────────────────────────────────
@@ -229,13 +239,16 @@ export class Beeper {
     const out              = e.outputBuffer.getChannelData(0)
     const sampleRate       = this.ctx.sampleRate
     const tstatesPerSample = TSTATE_RATE / sampleRate
+    const bufLen           = out.length
 
     let currentLevel = this.level
     let ti = 0
 
-    for (let i = 0; i < out.length; i++) {
-      const sampleTstate = i * tstatesPerSample
+    for (let i = 0; i < bufLen; i++) {
+      // Absolute T-state position of this sample
+      const sampleTstate = this.bufferStartTstate + i * tstatesPerSample
 
+      // Apply transitions that fall before this sample
       while (ti < this.transitions.length) {
         const t = this.transitions[ti]!
         if (t.tstate <= sampleTstate) {
@@ -248,5 +261,8 @@ export class Beeper {
     }
 
     this.transitions.splice(0, ti)
+
+    // Advance buffer start by the number of T-states this buffer covers
+    this.bufferStartTstate += bufLen * tstatesPerSample
   }
 }
