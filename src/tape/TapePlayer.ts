@@ -19,7 +19,7 @@ export type TapeState = 'stopped' | 'playing' | 'paused' | 'finished'
 
 export class TapePlayer {
   private blocks: TapeBlock[] = []
-  private blockIndex  = 0
+  private _blockIndex = 0
   private pulseIndex  = 0
   private tstateCount = 0   // T-states elapsed in current pulse
   private level       = false  // current EAR bit level
@@ -35,7 +35,7 @@ export class TapePlayer {
 
   load(blocks: TapeBlock[]): void {
     this.blocks      = blocks
-    this.blockIndex  = 0
+    this._blockIndex  = 0
     this.pulseIndex  = 0
     this.tstateCount = 0
     this.level       = false
@@ -64,7 +64,7 @@ export class TapePlayer {
   }
 
   rewind(): void {
-    this.blockIndex  = 0
+    this._blockIndex  = 0
     this.pulseIndex  = 0
     this.tstateCount = 0
     this.level       = false
@@ -78,7 +78,9 @@ export class TapePlayer {
   isLoaded():  boolean { return this.blocks.length > 0 }
   isPlaying(): boolean { return this.state === 'playing' }
 
-  currentBlock(): TapeBlock | undefined { return this.blocks[this.blockIndex] }
+  get blockIndex(): number { return this._blockIndex }
+
+  currentBlock(): TapeBlock | undefined { return this.blocks[this._blockIndex] }
   totalBlocks():  number { return this.blocks.length }
 
   blockDescription(i: number): string {
@@ -96,19 +98,19 @@ export class TapePlayer {
 
     // Consume pulses while we have enough T-states accumulated
     while (this.state === 'playing') {
-      const block = this.blocks[this.blockIndex]
+      const block = this.blocks[this._blockIndex]
       if (!block) { this.finish(); break }
 
       const pulseDuration = block.pulses[this.pulseIndex]
       if (pulseDuration === undefined) {
         // End of block — move to next
-        this.blockIndex++
+        this._blockIndex++
         this.pulseIndex  = 0
         this.tstateCount = 0
         this.level       = false
         this.notifyState()
 
-        if (this.blockIndex >= this.blocks.length) {
+        if (this._blockIndex >= this.blocks.length) {
           this.finish(); break
         }
         continue
@@ -148,7 +150,7 @@ export class TapePlayer {
   }
 
   private notifyState(): void {
-    const desc = this.blocks[this.blockIndex]?.description ?? ''
-    this.onStateChange?.(this.state, this.blockIndex, desc)
+    const desc = this.blocks[this._blockIndex]?.description ?? ''
+    this.onStateChange?.(this.state, this._blockIndex, desc)
   }
 }

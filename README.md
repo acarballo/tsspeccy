@@ -7,7 +7,7 @@ ZX Spectrum 48K emulator in TypeScript, runs in the browser.
 ```bash
 npm install
 npm run dev       # dev server at http://localhost:5173
-npm test          # run all tests (226 passing)
+npm test          # run all tests (22 files / 257 tests)
 npm run build     # production build
 ```
 
@@ -148,12 +148,13 @@ src/
   tape/         ← TAP/TZX parser and player
   snapshot/     ← Z80 (v1/v2/v3) and SNA snapshot loader
   debugger/     ← Disassembler and debug panel
+deploy/         ← Docker and Proxmox/LXC deployment
 tests/
-  cpu/          ← 60+ CPU instruction tests
+  cpu/          ← CPU instruction and diagnostic tests
   ula/          ← Video rendering tests
-  io/           ← Keyboard and I/O bus tests
-  tape/         ← TAP/TZX parser and player tests
-  snapshot/     ← Snapshot format tests
+  io/           ← Keyboard, Kempston and I/O bus tests
+  tape/         ← TAP/TZX parser, player and turbo-load tests
+  snapshot/     ← Snapshot format, save and history tests
   debugger/     ← Disassembler tests
 ```
 
@@ -162,13 +163,71 @@ tests/
 - [x] Z80 CPU — all opcodes, CB/ED/DD/FD/DDCB/FDCB prefixes
 - [x] R register auto-increment, EI one-instruction delay
 - [x] ULA — 256×192 bitmap, 16 colours, flash, border
-- [x] Keyboard — full 5×8 matrix
-- [x] Audio — beeper (Web Audio API, square wave synthesis)
-- [x] Snapshots — `.z80` v1/v2/v3 and `.sna`
-- [x] Tape — `.tap` and `.tzx` (blocks 0x10/0x11/0x12/0x13/0x14/0x20)
+- [x] Keyboard — full 5×8 matrix; Kempston joystick (arrows + Alt fire)
+- [x] Audio — beeper with Web Audio API, presets and volume control
+- [x] Snapshots — `.z80` v1/v2/v3 and `.sna`, plus `.z80` save and browser history
+- [x] Tape — `.tap` and `.tzx` (blocks 0x10/0x11/0x12/0x13/0x14/0x20), turbo load
 - [x] Debugger — registers, disassembler, breakpoints, step/run
-- [x] Speed control — ×0.5 to ×8
+- [x] CRT filters — scanlines, full CRT effect
+- [x] Speed control — ×0.5 to ×8; real FPS counter
 - [x] Scale control — ×1 to ×4 + fullscreen
+
+## Deployment
+
+tsspeccy is a static single-page app: ROMs, tapes and snapshots are handled
+entirely in the browser, so there is no backend, database or server-side
+storage. The build output (`dist/`) is served by Nginx. The Vite `base` is `/`,
+so deploy it at a domain/subdomain root (or set `base` in `vite.config.ts` to
+serve under a subpath).
+
+### Docker
+
+```bash
+cp docker.env.example docker.env
+# edit WEB_PORT if 8080 is already in use
+bash deploy/docker/update.sh       # or: docker compose --env-file docker.env up -d --build
+```
+
+The app is available at `http://<host-ip>:8080/`. Update with
+`bash deploy/docker/update.sh` (or `TSSPECCY_VERSION=v0.1.0 bash deploy/docker/update.sh`).
+The version defaults to `main`; `latest` resolves the newest `vX.Y.Z` tag if
+one exists. Stop with `docker compose --env-file docker.env down`.
+
+### Proxmox LXC
+
+On the Proxmox VE host, as root:
+
+```bash
+TSSPECCY_REPO_URL="https://github.com/acarballo/tsspeccy.git" \
+  bash -c "$(curl -fsSL https://raw.githubusercontent.com/acarballo/tsspeccy/main/deploy/proxmox/tsspeccy.sh)"
+```
+
+This creates an unprivileged Debian 13 LXC, builds the app and publishes it
+with Nginx. Optional variables: `CTID`, `CT_HOSTNAME` (`tsspeccy`),
+`CT_CORES` (2), `CT_RAM` (1024 MB), `CT_DISK` (4 GB), `CT_STORAGE`
+(`local-lvm`), `CT_BRIDGE` (`vmbr0`), `DEBIAN_MAJOR` (13),
+`TSSPECCY_VERSION` (`main`) and `TSSPECCY_MODE` (`interactive`,
+`default`, `advanced`, `noninteractive`).
+
+Manual installation inside a Debian 13/12 or Ubuntu 24.04 LXC:
+
+```bash
+apt-get update && apt-get install -y git
+git clone https://github.com/acarballo/tsspeccy.git /srv/tsspeccy/app
+sudo bash /srv/tsspeccy/app/deploy/install.sh
+```
+
+Update from inside the LXC:
+
+```bash
+sudo update                               # main by default
+sudo env TSSPECCY_VERSION=v0.1.0 update    # fixed tag (when releases exist)
+sudo env TSSPECCY_VERSION=latest update    # newest vX.Y.Z tag, or main if none
+```
+
+The update script rebuilds into a staging directory and atomically swaps the
+published files, keeping the previous version if the build fails. Files live
+in `/srv/tsspeccy/app` (checkout) and `/var/www/tsspeccy` (published site).
 
 ## Where to find games
 

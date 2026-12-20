@@ -28,6 +28,14 @@ function setStatus(msg: string, colour = '#888'): void {
   statusEl.style.color = colour
 }
 
+const HTML_ESCAPES: Record<string, string> = {
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+}
+
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, ch => HTML_ESCAPES[ch] ?? ch)
+}
+
 // ── ROM loading ────────────────────────────────────────────────────
 
 async function loadROM(file: File): Promise<void> {
@@ -151,18 +159,21 @@ function renderHistory(): void {
     return
   }
 
-  historyList.innerHTML = entries.map((e: HistoryEntry) => `
-    <div class="hist-entry" data-name="${e.name}">
+  historyList.innerHTML = entries.map((e: HistoryEntry) => {
+    const name = escapeHtml(e.name)
+    return `
+    <div class="hist-entry" data-name="${name}">
       <div class="hist-info">
-        <span class="hist-name">${e.name}</span>
-        <span class="hist-date">${formatDate(e.date)}</span>
+        <span class="hist-name">${name}</span>
+        <span class="hist-date">${escapeHtml(formatDate(e.date))}</span>
       </div>
       <div class="hist-actions">
-        <button class="hist-load" data-name="${e.name}">▶ Load</button>
-        <button class="hist-del"  data-name="${e.name}">✕</button>
+        <button class="hist-load" data-name="${name}">▶ Load</button>
+        <button class="hist-del"  data-name="${name}">✕</button>
       </div>
     </div>
-  `).join('')
+  `
+  }).join('')
 
   // Load button
   historyList.querySelectorAll<HTMLButtonElement>('.hist-load').forEach(btn => {
@@ -309,15 +320,16 @@ const tapeBlocks = document.getElementById('tape-blocks') as HTMLElement
 
 function updateTapeUI(): void {
   const tp = spectrum.tape
+  const blockIndex = tp.blockIndex
   tapeStatus.textContent = tp.isLoaded()
-    ? `Block ${spectrum.tape['blockIndex'] ?? 0 + 1}/${tp.totalBlocks()} — ${tp.currentBlock()?.description ?? ''}`
+    ? `Block ${blockIndex + 1}/${tp.totalBlocks()} — ${tp.currentBlock()?.description ?? ''}`
     : 'No tape loaded'
 
   // Block list
   if (tp.isLoaded()) {
     tapeBlocks.innerHTML = Array.from(
       { length: tp.totalBlocks() },
-      (_, i) => `<div style="color:${i === (spectrum.tape as any).blockIndex ? '#00d7d7' : '#666'}">${i+1}. ${tp.blockDescription(i)}</div>`
+      (_, i) => `<div style="color:${i === blockIndex ? '#00d7d7' : '#666'}">${i+1}. ${escapeHtml(tp.blockDescription(i))}</div>`
     ).join('')
   }
 }

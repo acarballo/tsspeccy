@@ -1,0 +1,11 @@
+.git
+.github
+.opencode
+node_modules
+dist
+tests
+*.tsbuildinfo
+.env
+.env.*
+docker.env
+coverage

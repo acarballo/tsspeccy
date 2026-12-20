@@ -160,7 +160,7 @@ export class FrameLoop {
         // Yield to browser every TURBO_CHUNK_MS of real time
         if (performance.now() - chunkStart >= FrameLoop.TURBO_CHUNK_MS) {
           // Report progress
-          const block = (this.tape as any).blockIndex as number ?? 0
+          const block = this.tape.blockIndex
           const desc  = tapeFinished
             ? `Initialising… (${postLoadFrames}/${POST_LOAD_MAX})`
             : this.tape.currentBlock()?.description ?? ''
