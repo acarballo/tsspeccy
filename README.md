@@ -9,7 +9,7 @@ Requires Node.js 24 or newer.
 ```bash
 npm install
 npm run dev       # dev server at http://localhost:5173
-npm test          # run all tests (22 files / 257 tests)
+npm test          # run all tests (23 files / 276 tests)
 npm run build     # production build
 ```
 

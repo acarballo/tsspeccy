@@ -97,6 +97,18 @@ export class CPU {
     this.setFlag(Flag.F3, (r & 0x08) !== 0)
   }
 
+  /** BIT b, operand flags; F3/F5 come from f35Source */
+  private bitTest(v: number, bit: number, f35Source = v): void {
+    const bitSet = (v & (1 << bit)) !== 0
+    this.setFlag(Flag.S,  bit === 7 && bitSet)
+    this.setFlag(Flag.Z,  !bitSet)
+    this.setFlag(Flag.H,  true)
+    this.setFlag(Flag.N,  false)
+    this.setFlag(Flag.PV, !bitSet)
+    this.setFlag(Flag.F3, (f35Source & 0x08) !== 0)
+    this.setFlag(Flag.F5, (f35Source & 0x20) !== 0)
+  }
+
   // ─────────────────────────────────────────────────────────────────
   // ALU operations
   // ─────────────────────────────────────────────────────────────────
@@ -174,14 +186,17 @@ export class CPU {
     return result
   }
 
-  /** ADD HL, rr  (16-bit add, only affects C, H, N) */
+  /** ADD HL, rr  (16-bit add affects C, H, N and undocumented F3/F5) */
   private addHL(rr: number): void {
     const hl = this.regs.HL
     const result = hl + rr
-    this.regs.HL = result & 0xffff
+    const r = result & 0xffff
+    this.regs.HL = r
     this.setFlag(Flag.C,  result > 0xffff)
     this.setFlag(Flag.N,  false)
     this.setFlag(Flag.H,  ((hl & 0xfff) + (rr & 0xfff)) > 0xfff)
+    this.setFlag(Flag.F3, (r & 0x0800) !== 0)
+    this.setFlag(Flag.F5, (r & 0x2000) !== 0)
   }
 
   // ─────────────────────────────────────────────────────────────────
@@ -339,11 +354,7 @@ export class CPU {
       this.setReg(reg, v)
     } else if (op < 0x80) {
       // BIT b, r
-      const mask = 1 << bit
-      this.setFlag(Flag.Z,  (v & mask) === 0)
-      this.setFlag(Flag.N,  false)
-      this.setFlag(Flag.H,  true)
-      this.setFlag(Flag.PV, (v & mask) === 0)  // PV mirrors Z for BIT
+      this.bitTest(v, bit)
       cycles = reg === 6 ? 12 : 8
     } else if (op < 0xc0) {
       // RES b, r
@@ -364,7 +375,11 @@ export class CPU {
 
   /** Execute one instruction and return T-states consumed */
   step(): number {
-    if (this.halted) return 4
+    if (this.halted) {
+      this.regs.R = (this.regs.R & 0x80) | ((this.regs.R + 1) & 0x7f)
+      this.tStates += 4
+      return 4
+    }
 
     // EI delay: enable interrupts NOW (one instruction after EI executed)
     if (this.eiPending) {
@@ -379,6 +394,12 @@ export class CPU {
     // Only bits 0-6 wrap; bit 7 is preserved.
     this.regs.R = (this.regs.R & 0x80) | ((this.regs.R + 1) & 0x7f)
 
+    const cycles = this.executeOpcode(op)
+    this.tStates += cycles
+    return cycles
+  }
+
+  private executeOpcode(op: number): number {
     let cycles = 4
 
     switch (op) {
@@ -450,7 +471,14 @@ export class CPU {
       case 0x2c: this.regs.L = this.aluInc(this.regs.L); cycles = 4; break  // INC L
       case 0x2d: this.regs.L = this.aluDec(this.regs.L); cycles = 4; break  // DEC L
       case 0x2e: this.regs.L = this.fetch(); cycles = 7; break  // LD L,n
-      case 0x2f: this.regs.A ^= 0xff; this.setFlag(Flag.N, true); this.setFlag(Flag.H, true); cycles = 4; break  // CPL
+      case 0x2f: {  // CPL
+        this.regs.A ^= 0xff
+        this.setFlag(Flag.N,  true)
+        this.setFlag(Flag.H,  true)
+        this.setFlag(Flag.F3, (this.regs.A & 0x08) !== 0)
+        this.setFlag(Flag.F5, (this.regs.A & 0x20) !== 0)
+        cycles = 4; break
+      }
 
       // ── 0x30 – 0x3F ──────────────────────────────────────────────
       case 0x30: {  // JR NC,e
@@ -465,7 +493,14 @@ export class CPU {
       case 0x34: this.wb(this.regs.HL, this.aluInc(this.rb(this.regs.HL))); cycles = 11; break  // INC (HL)
       case 0x35: this.wb(this.regs.HL, this.aluDec(this.rb(this.regs.HL))); cycles = 11; break  // DEC (HL)
       case 0x36: this.wb(this.regs.HL, this.fetch()); cycles = 10; break  // LD (HL),n
-      case 0x37: this.setFlag(Flag.C, true); this.setFlag(Flag.N, false); this.setFlag(Flag.H, false); cycles = 4; break  // SCF
+      case 0x37: {  // SCF
+        this.setFlag(Flag.C,  true)
+        this.setFlag(Flag.N,  false)
+        this.setFlag(Flag.H,  false)
+        this.setFlag(Flag.F3, (this.regs.A & 0x08) !== 0)
+        this.setFlag(Flag.F5, (this.regs.A & 0x20) !== 0)
+        cycles = 4; break
+      }
       case 0x38: {  // JR C,e
         const e = this.fetchSigned()
         if (this.getFlag(Flag.C)) { this.regs.PC = (this.regs.PC + e) & 0xffff; cycles = 12 }
@@ -479,9 +514,12 @@ export class CPU {
       case 0x3d: this.regs.A = this.aluDec(this.regs.A); cycles = 4; break  // DEC A
       case 0x3e: this.regs.A = this.fetch(); cycles = 7; break  // LD A,n
       case 0x3f: {  // CCF
-        this.setFlag(Flag.H, this.getFlag(Flag.C))
-        this.setFlag(Flag.C, !this.getFlag(Flag.C))
-        this.setFlag(Flag.N, false)
+        const oldC = this.getFlag(Flag.C)
+        this.setFlag(Flag.H,  oldC)
+        this.setFlag(Flag.C,  !oldC)
+        this.setFlag(Flag.N,  false)
+        this.setFlag(Flag.F3, (this.regs.A & 0x08) !== 0)
+        this.setFlag(Flag.F5, (this.regs.A & 0x20) !== 0)
         cycles = 4; break
       }
 
@@ -510,7 +548,6 @@ export class CPU {
         }
     }
 
-    this.tStates += cycles
     return cycles
   }
 
@@ -789,7 +826,7 @@ export class CPU {
       }
 
       // ── Interrupt mode ─────────────────────────────────────────────
-      case 0x46: case 0x66: this.regs.IM = 0; cycles = 8; break
+      case 0x46: case 0x4e: case 0x66: case 0x6e: this.regs.IM = 0; cycles = 8; break
       case 0x56: case 0x76: this.regs.IM = 1; cycles = 8; break
       case 0x5e: case 0x7e: this.regs.IM = 2; cycles = 8; break
 
@@ -1005,14 +1042,25 @@ export class CPU {
     return 16
   }
 
+  /** Shared flags for block I/O: S,Z,F5,F3 as DEC B; N=bit7(value);
+   *  H=C=(k > 255); PV=parity((k & 7) ^ B). */
+  private blockIOFlags(v: number, k: number): void {
+    const b = this.regs.B
+    this.setSZF53(b)
+    this.setFlag(Flag.N,  (v & 0x80) !== 0)
+    const carry = k > 0xff
+    this.setFlag(Flag.H,  carry)
+    this.setFlag(Flag.C,  carry)
+    this.setFlag(Flag.PV, PARITY_TABLE[((k & 0x07) ^ b) & 0xff] ?? false)
+  }
+
   // INI: (HL) ← IN(BC), HL++, B--
   private ini(): void {
     const v = this.io.read(this.regs.BC) & 0xff
     this.wb(this.regs.HL, v)
     this.regs.HL = (this.regs.HL + 1) & 0xffff
     this.regs.B  = (this.regs.B  - 1) & 0xff
-    this.setFlag(Flag.Z, this.regs.B === 0)
-    this.setFlag(Flag.N, true)
+    this.blockIOFlags(v, v + ((this.regs.C + 1) & 0xff))
   }
 
   // IND: (HL) ← IN(BC), HL--, B--
@@ -1021,8 +1069,7 @@ export class CPU {
     this.wb(this.regs.HL, v)
     this.regs.HL = (this.regs.HL - 1) & 0xffff
     this.regs.B  = (this.regs.B  - 1) & 0xff
-    this.setFlag(Flag.Z, this.regs.B === 0)
-    this.setFlag(Flag.N, true)
+    this.blockIOFlags(v, v + ((this.regs.C - 1) & 0xff))
   }
 
   private inir(): number {
@@ -1043,8 +1090,7 @@ export class CPU {
     this.regs.HL = (this.regs.HL + 1) & 0xffff
     this.regs.B  = (this.regs.B  - 1) & 0xff
     this.io.write(this.regs.BC, v)
-    this.setFlag(Flag.Z, this.regs.B === 0)
-    this.setFlag(Flag.N, true)
+    this.blockIOFlags(v, v + (this.regs.HL & 0xff))
   }
 
   // OUTD: OUT(BC) ← (HL), HL--, B--
@@ -1053,8 +1099,7 @@ export class CPU {
     this.regs.HL = (this.regs.HL - 1) & 0xffff
     this.regs.B  = (this.regs.B  - 1) & 0xff
     this.io.write(this.regs.BC, v)
-    this.setFlag(Flag.Z, this.regs.B === 0)
-    this.setFlag(Flag.N, true)
+    this.blockIOFlags(v, v + (this.regs.HL & 0xff))
   }
 
   private otir(): number {
@@ -1166,21 +1211,21 @@ export class CPU {
 
       // ── LD r, XYH/XYL ─────────────────────────────────────────────
       case 0x44: this.regs.B=getXYH(); cycles=8; break
-      case 0x45: this.regs.C=getXYL(); cycles=8; break  // note: swapped
+      case 0x45: this.regs.B=getXYL(); cycles=8; break
       case 0x4c: this.regs.C=getXYH(); cycles=8; break
       case 0x4d: this.regs.C=getXYL(); cycles=8; break
       case 0x54: this.regs.D=getXYH(); cycles=8; break
-      case 0x55: this.regs.D=getXYL(); cycles=8; break  // note: swapped
+      case 0x55: this.regs.D=getXYL(); cycles=8; break
       case 0x5c: this.regs.E=getXYH(); cycles=8; break
       case 0x5d: this.regs.E=getXYL(); cycles=8; break
       case 0x7c: this.regs.A=getXYH(); cycles=8; break
       case 0x7d: this.regs.A=getXYL(); cycles=8; break
 
       // ── ADD HL(→XY), rr ───────────────────────────────────────────
-      case 0x09: { const r=this.regs.BC; const xy=getXY(); const res=xy+r; setXY(res&0xffff); this.setFlag(Flag.C,res>0xffff); this.setFlag(Flag.N,false); this.setFlag(Flag.H,((xy&0xfff)+(r&0xfff))>0xfff); cycles=15; break }
-      case 0x19: { const r=this.regs.DE; const xy=getXY(); const res=xy+r; setXY(res&0xffff); this.setFlag(Flag.C,res>0xffff); this.setFlag(Flag.N,false); this.setFlag(Flag.H,((xy&0xfff)+(r&0xfff))>0xfff); cycles=15; break }
-      case 0x29: { const r=getXY();      const xy=getXY(); const res=xy+r; setXY(res&0xffff); this.setFlag(Flag.C,res>0xffff); this.setFlag(Flag.N,false); this.setFlag(Flag.H,((xy&0xfff)+(r&0xfff))>0xfff); cycles=15; break }
-      case 0x39: { const r=this.regs.SP; const xy=getXY(); const res=xy+r; setXY(res&0xffff); this.setFlag(Flag.C,res>0xffff); this.setFlag(Flag.N,false); this.setFlag(Flag.H,((xy&0xfff)+(r&0xfff))>0xfff); cycles=15; break }
+      case 0x09: { const r=this.regs.BC; const xy=getXY(); const res=xy+r; setXY(res&0xffff); this.setFlag(Flag.C,res>0xffff); this.setFlag(Flag.N,false); this.setFlag(Flag.H,((xy&0xfff)+(r&0xfff))>0xfff); this.setFlag(Flag.F3,(res&0x0800)!==0); this.setFlag(Flag.F5,(res&0x2000)!==0); cycles=15; break }
+      case 0x19: { const r=this.regs.DE; const xy=getXY(); const res=xy+r; setXY(res&0xffff); this.setFlag(Flag.C,res>0xffff); this.setFlag(Flag.N,false); this.setFlag(Flag.H,((xy&0xfff)+(r&0xfff))>0xfff); this.setFlag(Flag.F3,(res&0x0800)!==0); this.setFlag(Flag.F5,(res&0x2000)!==0); cycles=15; break }
+      case 0x29: { const r=getXY();      const xy=getXY(); const res=xy+r; setXY(res&0xffff); this.setFlag(Flag.C,res>0xffff); this.setFlag(Flag.N,false); this.setFlag(Flag.H,((xy&0xfff)+(r&0xfff))>0xfff); this.setFlag(Flag.F3,(res&0x0800)!==0); this.setFlag(Flag.F5,(res&0x2000)!==0); cycles=15; break }
+      case 0x39: { const r=this.regs.SP; const xy=getXY(); const res=xy+r; setXY(res&0xffff); this.setFlag(Flag.C,res>0xffff); this.setFlag(Flag.N,false); this.setFlag(Flag.H,((xy&0xfff)+(r&0xfff))>0xfff); this.setFlag(Flag.F3,(res&0x0800)!==0); this.setFlag(Flag.F5,(res&0x2000)!==0); cycles=15; break }
 
       // ── INC/DEC (XY+d) ────────────────────────────────────────────
       case 0x34: { const ea=disp(); this.wb(ea,this.aluInc(this.rb(ea))); cycles=23; break }
@@ -1248,10 +1293,15 @@ export class CPU {
       // ── DDCB / FDCB: bit ops on (XY+d) ───────────────────────────
       case 0xcb: { cycles = this.executeXYCB(useIX); break }
 
+      // ── Nested prefixes: the last DD/FD wins; ED ignores DD/FD ──
+      case 0xdd: { cycles = 4 + this.executeXY(true); break }
+      case 0xfd: { cycles = 4 + this.executeXY(false); break }
+      case 0xed: { cycles = 4 + this.executeED(); break }
+
       default:
-        // Unknown DD/FD opcode — treat prefix as NOP, re-execute op
-        // (This matches real Z80 behaviour for some undefined opcodes)
-        cycles = 4
+        // The DD/FD prefix is ignored for instructions that do not use
+        // HL/H/L/(HL); execute the base opcode and add the prefix M1.
+        cycles = 4 + this.executeOpcode(op)
     }
 
     return cycles
@@ -1287,11 +1337,8 @@ export class CPU {
       const reg = op & 0x07
       if (reg !== 6) this.setReg(reg, v)
     } else if (op < 0x80) {
-      // BIT b, (XY+d)
-      this.setFlag(Flag.Z,  (v & (1<<bit))===0)
-      this.setFlag(Flag.N,  false)
-      this.setFlag(Flag.H,  true)
-      this.setFlag(Flag.PV, (v & (1<<bit))===0)
+      // BIT b, (XY+d) — F3/F5 come from the high byte of the address
+      this.bitTest(v, bit, (ea >> 8) & 0xff)
     } else if (op < 0xc0) {
       // RES b, (XY+d)
       v &= ~(1<<bit) & 0xff
@@ -1306,6 +1353,6 @@ export class CPU {
       if (reg !== 6) this.setReg(reg, v)
     }
 
-    return 23
+    return (op >= 0x40 && op < 0x80) ? 20 : 23
   }
 }
