@@ -12,6 +12,7 @@ ZX Spectrum 48K emulator in TypeScript (browser, Vite). All emulation logic live
 
 ## Conventions & gotchas
 
+- Requires Node.js 24+ (`engines.node` >=24; Vite 8 / Vitest 5).
 - Imports inside `src/` and `tests/` must use `.js` extensions for `.ts` files (e.g. `import { CPU } from '../cpu/CPU.js'`). Keep this even in tests.
 - `tsconfig.json` only includes `src/**/*`; strict flags include `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`. `!` non-null assertions are used throughout `src/` for indexed access.
 - Vitest runs in Node (no jsdom/DOM/rAF/canvas/localStorage). Stub browser globals per test with `vi.stubGlobal` or mock objects; don't expect a DOM environment.

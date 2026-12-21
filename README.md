@@ -4,6 +4,8 @@ ZX Spectrum 48K emulator in TypeScript, runs in the browser.
 
 ## Quick start
 
+Requires Node.js 24 or newer.
+
 ```bash
 npm install
 npm run dev       # dev server at http://localhost:5173
