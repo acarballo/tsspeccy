@@ -9,6 +9,7 @@ ZX Spectrum 48K emulator in TypeScript (browser, Vite). All emulation logic live
 - `npm run typecheck` — `tsc --noEmit`. `npm run build` = `tsc && vite build`.
 - `npm run dev` — Vite dev server at http://localhost:5173.
 - No lint script exists.
+- `npm run tape:to-tzx -- <input.blk|tap> [output.tzx]` converts TAP/BLK to TZX standard-speed blocks (`scripts/tape-to-tzx.mjs`).
 
 ## Conventions & gotchas
 
@@ -25,11 +26,11 @@ ZX Spectrum 48K emulator in TypeScript (browser, Vite). All emulation logic live
 - `CPU` takes `Memory` plus an optional `IIOBus` (defaults to `NullIOBus` returning `0xFF`), so unit tests can construct `new CPU(mem)` standalone. `step()` returns T-states consumed.
 - `FrameLoop` drives emulation at 50 Hz: asserts the maskable interrupt, runs CPU until `TSTATES_PER_FRAME`, renders, then `requestAnimationFrame`. `turboLoad` runs tape loading without rendering/audio.
 - `Memory`: ROM `0x0000-0x3FFF` read-only; `write()` silently drops ROM writes, while `poke()`/`load()` bypass protection for snapshots/tests.
-- Tape and snapshots require a ROM to be loaded in the UI (`loadROM` fast-boots past RAM test). Snapshot formats: `.z80` v1/v2/v3 and `.sna`; tape: `.tap` and `.tzx`. See `src/tape/TapeLoader.ts` and `src/snapshot/SnapshotLoader.ts` for dispatch/format detection.
+- Tape and snapshots require a ROM to be loaded in the UI (`loadROM` fast-boots past RAM test). Snapshot formats: `.z80` v1/v2/v3 and `.sna`; tape: `.tap`, `.tzx` and `.blk` (TAP alias). See `src/tape/TapeLoader.ts` and `src/snapshot/SnapshotLoader.ts` for dispatch/format detection.
 - ULA palette/attribute decoding lives in `src/ula/palette.ts`; `Renderer` draws the 320×240 (border + 256×192) canvas. Internal resolution stays fixed; UI scaling is CSS only.
 - Snapshot history and ROM persistence use `localStorage` (`tsspeccy_rom_*` keys in `main.ts`; history module is `src/snapshot/SnapshotHistory.ts`).
 - UI has two hash-routed views: `#/` lists ROMs/games and `#/lab` (or `#/lab/<gameId>`) opens the manual emulator/lab. Discovery lives in `src/roms/RomScanner.ts` + `src/roms/RomService.ts`, consuming Nginx `autoindex_format json` from `/roms/games/` and shared ROMs from `/roms/system/`. Local `npm run dev` emulates that autoindex via the Vite plugin in `vite.config.ts`.
-- Game loading resets memory/CPU/ULA/keyboard/Kempston and tape before loading (`Spectrum.loadGame`); `game.json` is optional metadata (`name`, `description`, `rom`, `snapshot`, `tape`, `cover`, `autostart`, `autoplay`). Do not commit `roms/` content (ROMs/games); it is ignored and bind-mounted at deploy.
+- Game loading resets memory/CPU/ULA/keyboard/Kempston and tape before loading (`Spectrum.loadGame`); `game.json` is optional metadata (`name`, `description`, `rom`, `snapshot`, `tape`, `cover`, `autostart`, `autoplay`). Files ending in `.inicio.z80` are quick-start snapshots (preferred over normal snapshots/tape, tape autoplay forced off). Do not commit `roms/` content (ROMs/games); it is ignored and bind-mounted at deploy.
 
 ## Deploy
 

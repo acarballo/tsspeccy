@@ -38,6 +38,11 @@ export function isSafeSegment(name: string): boolean {
   return true
 }
 
+/** `*.inicio.z80` snapshots are preferred for instant game loading. */
+export function isQuickSnapshotFile(name: string): boolean {
+  return /\.inicio\.z80$/i.test(name)
+}
+
 export function parseAutoIndex(raw: unknown): AutoIndexEntry[] {
   if (!Array.isArray(raw)) {
     throw new Error('Invalid autoindex response: expected a JSON array')
@@ -130,8 +135,13 @@ export function selectGameFiles(
   files: readonly string[],
   metadata: GameMetadata,
 ): { snapshot?: string; tape?: string; cover?: string } {
-  const snapshot = chooseFile(files, metadata.snapshot, /\.(z80|sna)$/i, 'Snapshot')
-  const tape = chooseFile(files, metadata.tape, /\.(tap|tzx)$/i, 'Tape')
+  let snapshot: string | undefined
+  if (metadata.snapshot !== undefined) {
+    snapshot = chooseFile(files, metadata.snapshot, /\.(z80|sna)$/i, 'Snapshot')
+  } else {
+    snapshot = files.find(isQuickSnapshotFile) ?? files.find(file => !isQuickSnapshotFile(file) && /\.(z80|sna)$/i.test(file))
+  }
+  const tape = chooseFile(files, metadata.tape, /\.(tap|tzx|blk)$/i, 'Tape')
   const cover = chooseFile(files, metadata.cover, /\.(png|jpe?g|webp|gif|svg)$/i, 'Cover')
 
   const selected: { snapshot?: string; tape?: string; cover?: string } = {}

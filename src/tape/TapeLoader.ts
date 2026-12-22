@@ -12,7 +12,7 @@ export type TapeFormat = 'tap' | 'tzx' | 'unknown'
 
 export function detectTapeFormat(filename: string, data?: Uint8Array): TapeFormat {
   const ext = filename.split('.').pop()?.toLowerCase()
-  if (ext === 'tap') return 'tap'
+  if (ext === 'tap' || ext === 'blk') return 'tap'
   if (ext === 'tzx') return 'tzx'
 
   // Fallback: detect by magic bytes if no clear extension
@@ -31,6 +31,6 @@ export function loadTape(data: Uint8Array, filename: string): TapeBlock[] {
     case 'tap': return parseTAP(data)
     case 'tzx': return parseTZX(data)
     default:
-      throw new Error(`Unknown tape format for "${filename}". Supported: .tap, .tzx`)
+      throw new Error(`Unknown tape format for "${filename}". Supported: .tap, .tzx, .blk`)
   }
 }

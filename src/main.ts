@@ -231,10 +231,10 @@ function dispatchFile(file: File): void {
     loadROM(file)
   } else if (['z80', 'sna'].includes(ext)) {
     loadSnapshot(file)
-  } else if (['tap', 'tzx'].includes(ext)) {
+  } else if (['tap', 'tzx', 'blk'].includes(ext)) {
     loadTapeFile(file)
   } else {
-    setStatus(`Unknown file type: .${ext} — drop a .rom, .z80, .sna, .tap or .tzx`, '#d7af00')
+    setStatus(`Unknown file type: .${ext} — drop a .rom, .z80, .sna, .tap, .tzx or .blk`, '#d7af00')
   }
 }
 
@@ -469,7 +469,7 @@ function hideWelcome(): void {
   } catch {
     // localStorage unavailable or corrupted
   }
-  setStatus('Drop a .rom, .z80, .sna, .tap or .tzx file anywhere — or use the buttons above.')
+  setStatus('Drop a .rom, .z80, .sna, .tap, .tzx or .blk file anywhere — or use the buttons above.')
 })()
 
 // ── Scale control ─────────────────────────────────────────────────

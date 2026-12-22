@@ -1,4 +1,5 @@
 import {
+  isQuickSnapshotFile,
   pickRomFile,
   parseAutoIndex,
   parseGameMetadata,
@@ -53,6 +54,7 @@ export async function discoverRoms(
     }
 
     const selected = selectGameFiles(files, metadata)
+    const quickSnapshot = selected.snapshot !== undefined && isQuickSnapshotFile(selected.snapshot)
     const romName = pickRomFile(systemRomFiles, metadata.rom)
     if (romName === undefined) {
       throw new Error(`No ROM (*.rom or *.bin) found in ${base}system/ for game "${id}"`)
@@ -67,7 +69,7 @@ export async function discoverRoms(
         url: joinUrl(`${base}system/`, romName),
       },
       autostart: metadata.autostart ?? true,
-      autoplay: metadata.autoplay ?? true,
+      autoplay: quickSnapshot ? false : (metadata.autoplay ?? true),
     }
 
     if (selected.snapshot !== undefined) {

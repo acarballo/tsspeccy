@@ -57,7 +57,7 @@
     }
 
     .screen-wrap.drag-over::after {
-      content: 'Drop .rom  .z80  .sna  .tap  .tzx';
+      content: 'Drop .rom  .z80  .sna  .tap  .tzx  .blk';
       position: absolute; inset: 0;
       display: flex; align-items: center; justify-content: center;
       font-size: 1.2rem;
@@ -310,7 +310,7 @@
         <div>🖱 <span style="color:#00d7d7">Drag & drop</span> any file anywhere</div>
       </div>
       <div style="margin-top:4px;color:#444;font-size:.7rem;line-height:1.8">
-        Supports: .rom &nbsp;·&nbsp; .z80 &nbsp;·&nbsp; .sna &nbsp;·&nbsp; .tap &nbsp;·&nbsp; .tzx
+        Supports: .rom &nbsp;·&nbsp; .z80 &nbsp;·&nbsp; .sna &nbsp;·&nbsp; .tap &nbsp;·&nbsp; .tzx &nbsp;·&nbsp; .blk
       </div>
     </div>
   </div>
@@ -445,7 +445,7 @@
   <!-- Hidden file inputs -->
   <input type="file" id="rom-input"  accept=".rom,.bin"           style="display:none" />
   <input type="file" id="snap-input" accept=".z80,.sna,.Z80,.SNA" style="display:none" />
-  <input type="file" id="tape-input" accept=".tap,.tzx,.TAP,.TZX" style="display:none" />
+  <input type="file" id="tape-input" accept=".tap,.tzx,.blk,.TAP,.TZX,.BLK" style="display:none" />
 
   <!-- Snapshot history panel -->
   <div id="history-panel" style="display:none;width:640px;margin:0 auto">

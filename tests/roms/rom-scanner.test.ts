@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
+  isQuickSnapshotFile,
   parseAutoIndex,
   parseGameMetadata,
   pickRomFile,
@@ -77,6 +78,8 @@ describe('RomScanner', () => {
       ['readme.txt', 'GAME.Z80', 'music.TZX', 'cover.jpg'],
       {},
     )).toEqual({ snapshot: 'GAME.Z80', tape: 'music.TZX', cover: 'cover.jpg' })
+    expect(selectGameFiles(['Barbarian.blk'], {}))
+      .toEqual({ tape: 'Barbarian.blk' })
   })
 
   it('uses metadata file names and validates they exist', () => {
@@ -87,6 +90,24 @@ describe('RomScanner', () => {
 
     expect(() => selectGameFiles(['one.z80'], { snapshot: 'missing.z80' }))
       .toThrow(/not found/)
+  })
+
+  it('detects *.inicio.z80 and prefers it over normal snapshots', () => {
+    expect(isQuickSnapshotFile('Manic Miner.inicio.z80')).toBe(true)
+    expect(isQuickSnapshotFile('MANIC.INICIO.Z80')).toBe(true)
+    expect(isQuickSnapshotFile('game.z80')).toBe(false)
+
+    expect(selectGameFiles(['game.z80', 'Manic Miner.inicio.z80'], {}))
+      .toEqual({ snapshot: 'Manic Miner.inicio.z80' })
+    expect(selectGameFiles(['game.z80'], {}))
+      .toEqual({ snapshot: 'game.z80' })
+  })
+
+  it('respects an explicit metadata snapshot over *.inicio.z80', () => {
+    expect(selectGameFiles(
+      ['game.inicio.z80', 'saved.z80'],
+      { snapshot: 'saved.z80' },
+    )).toEqual({ snapshot: 'saved.z80' })
   })
 
   it('picks 48.rom by default and honours an explicit shared ROM', () => {
@@ -154,6 +175,32 @@ describe('RomService', () => {
       autostart: true,
       autoplay: true,
     })
+  })
+
+  it('uses *.inicio.z80 as quick snapshot and defaults autoplay to false', async () => {
+    const base = 'https://example.test/roms/'
+    const routes: Record<string, unknown> = {
+      [`${base}games/`]: [{ name: 'game', type: 'directory' }],
+      [`${base}system/`]: [{ name: '48.rom', type: 'file' }],
+      [`${base}games/game/`]: [
+        { name: 'game.json', type: 'file' },
+        { name: 'game.inicio.z80', type: 'file' },
+        { name: 'game.tzx', type: 'file' },
+        { name: 'other.z80', type: 'file' },
+      ],
+      [`${base}games/game/game.json`]: { autoplay: true },
+    }
+
+    const entries = await discoverRoms(base, fakeFetch(routes))
+    expect(entries[0]!.snapshot).toEqual({
+      name: 'game.inicio.z80',
+      url: `${base}games/game/game.inicio.z80`,
+    })
+    expect(entries[0]!.tape).toEqual({
+      name: 'game.tzx',
+      url: `${base}games/game/game.tzx`,
+    })
+    expect(entries[0]!.autoplay).toBe(false)
   })
 
   it('fails clearly when no shared ROM is available', async () => {

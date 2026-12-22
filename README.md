@@ -9,7 +9,7 @@ Requires Node.js 24 or newer.
 ```bash
 npm install
 npm run dev       # dev server at http://localhost:5173
-npm test          # run all tests (24 files / 285 tests)
+npm test          # run all tests (25 files / 291 tests)
 npm run build     # production build
 ```
 
@@ -32,7 +32,7 @@ The emulator fast-boots past the RAM test and lands directly in the BASIC editor
    - `Alt+P` → opens `"`
    - `Alt+P` → closes `""`
    - `Enter` → screen goes black, cursor `L` flashing = waiting for tape
-3. Click **📼 Load Tape** and select a `.tap` or `.tzx` file
+3. Click **📼 Load Tape** and select a `.tap`, `.tzx` or `.blk` file
 4. Click **▶ Play** in the tape panel — loading bars appear
 
 ### 3. Controls
@@ -168,7 +168,7 @@ tests/
 - [x] Keyboard — full 5×8 matrix; Kempston joystick (arrows + Alt fire)
 - [x] Audio — beeper with Web Audio API, presets and volume control
 - [x] Snapshots — `.z80` v1/v2/v3 and `.sna`, plus `.z80` save and browser history
-- [x] Tape — `.tap` and `.tzx` (blocks 0x10/0x11/0x12/0x13/0x14/0x20), turbo load
+- [x] Tape — `.tap`, `.tzx` and `.blk` (TAP alias); TZX blocks 0x10/0x11/0x12/0x13/0x14/0x20, turbo load
 - [x] Debugger — registers, disassembler, breakpoints, step/run
 - [x] CRT filters — scanlines, full CRT effect
 - [x] Speed control — ×0.5 to ×8; real FPS counter
@@ -189,7 +189,7 @@ roms/
   games/
     arkanoid/
       game.json             # optional metadata
-      arkanoid.z80          # snapshot (.z80/.sna) and/or tape (.tap/.tzx)
+      arkanoid.z80          # snapshot (.z80/.sna) and/or tape (.tap/.tzx/.blk)
       tune.tzx
       cover.png             # optional card image
 ```
@@ -216,12 +216,32 @@ tape and cover in the folder are used, and the folder name becomes the title:
 - Tape-only entries automatically type `LOAD ""` in BASIC and start the tape;
   entries that also provide a snapshot load the snapshot and start the tape
   directly.
+- A file ending in `.inicio.z80` (for example `Manic Miner.inicio.z80`) is a
+  **quick-start snapshot**: it is preferred over normal snapshots and the tape,
+  and tape autoplay is disabled for quick-start snapshots. Generate it manually
+  after loading a tape game with **💾 Save Snapshot**, rename the downloaded
+  `.z80`, and copy it into the game folder. An explicit `snapshot` in `game.json`
+  still takes precedence.
 - Unsupported or missing files produce a visible error in the laboratory status bar.
 
 For local development, run `npm run dev` with a `roms/` folder at the project
 root: the Vite dev server emulates the Nginx JSON autoindex. In production,
 Nginx serves `/roms/` using `autoindex_format json` and a read-only bind mount
 (see **Deployment**).
+
+### Converting TAP/BLK to TZX
+
+`.blk` files are standard TAP files with a different extension and are supported
+directly. To convert a TAP or BLK file to standard-speed TZX:
+
+```bash
+npm run tape:to-tzx -- roms/games/Barbaria/Barbarian.blk
+# or specify the output path and/or pause in ms:
+npm run tape:to-tzx -- input.blk output.tzx --pause=1000
+```
+
+The converter validates TAP blocks and emits TZX `0x10` (standard speed data)
+blocks.
 
 ## Deployment
 
