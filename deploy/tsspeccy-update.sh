@@ -115,6 +115,10 @@ if [[ -d "${WEB_DIR}" ]]; then
 fi
 mv "${STAGING}" "${WEB_DIR}"
 
+install -d /srv/tsspeccy/roms/games /srv/tsspeccy/roms/system
+install -m 0644 "${APP_DIR}/deploy/nginx/tsspeccy.conf" /etc/nginx/sites-available/tsspeccy.conf
+ln -sf /etc/nginx/sites-available/tsspeccy.conf /etc/nginx/sites-enabled/tsspeccy.conf
+
 if ! nginx -t || ! systemctl reload nginx || ! curl -fsS http://127.0.0.1/ >/dev/null 2>&1; then
   rm -rf "${WEB_DIR}"
   if [[ -d "${OLD}" ]]; then

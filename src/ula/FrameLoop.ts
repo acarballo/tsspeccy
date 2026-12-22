@@ -3,7 +3,13 @@ import { ULA, TSTATES_PER_FRAME } from './ULA.js'
 import { Renderer }               from './Renderer.js'
 import { Beeper }                 from '../audio/Beeper.js'
 import { IOBus }                  from '../io/IOBus.js'
+import type { Keyboard }          from '../io/Keyboard.js'
 import { TapePlayer }             from '../tape/TapePlayer.js'
+
+export interface KeyMacroStep {
+  keys: string[]
+  frames: number
+}
 
 /**
  * FrameLoop
@@ -46,6 +52,14 @@ export class FrameLoop {
   /** Frames per second measured over the last second. Updated each second. */
   fps = 0
 
+  private keyMacro: {
+    steps: KeyMacroStep[]
+    index: number
+    framesLeft: number
+    activeKeys: string[]
+    onDone?: (() => void) | undefined
+  } | null = null
+
   constructor(
     private readonly cpu:      CPU,
     private readonly ula:      ULA,
@@ -53,7 +67,51 @@ export class FrameLoop {
     private readonly beeper:   Beeper,
     private readonly io:       IOBus,
     private readonly tape:     TapePlayer,
+    private readonly keyboard: Keyboard,
   ) {}
+
+  /** Type a sequence of key presses, one step per emulated frame count. */
+  queueKeyMacro(steps: KeyMacroStep[], onDone?: () => void): void {
+    this.clearKeyMacro()
+    if (steps.length === 0) { onDone?.(); return }
+
+    const first = steps[0]!
+    this.keyMacro = {
+      steps,
+      index: 0,
+      framesLeft: Math.max(1, first.frames),
+      activeKeys: [...first.keys],
+      onDone,
+    }
+    for (const key of first.keys) this.keyboard.keyDown(key)
+  }
+
+  clearKeyMacro(): void {
+    if (!this.keyMacro) return
+    for (const key of this.keyMacro.activeKeys) this.keyboard.keyUp(key)
+    this.keyMacro = null
+  }
+
+  private advanceKeyMacro(): void {
+    const macro = this.keyMacro
+    if (!macro) return
+
+    macro.framesLeft--
+    if (macro.framesLeft > 0) return
+
+    for (const key of macro.activeKeys) this.keyboard.keyUp(key)
+    macro.index++
+    if (macro.index >= macro.steps.length) {
+      this.keyMacro = null
+      macro.onDone?.()
+      return
+    }
+
+    const next = macro.steps[macro.index]!
+    macro.framesLeft = Math.max(1, next.frames)
+    macro.activeKeys = [...next.keys]
+    for (const key of next.keys) this.keyboard.keyDown(key)
+  }
 
   // ─────────────────────────────────────────────────────────────────
   // Fast-boot: run silently until ROM init done
@@ -197,6 +255,7 @@ export class FrameLoop {
   stop(): void {
     this.running = false
     cancelAnimationFrame(this.rafId)
+    this.clearKeyMacro()
     this.beeper.stop()
   }
 
@@ -263,5 +322,6 @@ export class FrameLoop {
     }
 
     this.beeper.endFrame(tStates)
+    this.advanceKeyMacro()
   }
 }

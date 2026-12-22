@@ -36,6 +36,29 @@ export class Registers {
   IFF2 = false
   IM   = 0      // Interrupt mode (0, 1 or 2)
 
+  reset(): void {
+    this.A = 0xff;  this.F = 0xff
+    this.B = 0xff;  this.C = 0xff
+    this.D = 0xff;  this.E = 0xff
+    this.H = 0xff;  this.L = 0xff
+
+    this.A_ = 0xff; this.F_ = 0xff
+    this.B_ = 0xff; this.C_ = 0xff
+    this.D_ = 0xff; this.E_ = 0xff
+    this.H_ = 0xff; this.L_ = 0xff
+
+    this.IX = 0xffff
+    this.IY = 0xffff
+    this.SP = 0xffff
+    this.PC = 0x0000
+    this.I = 0xff
+    this.R = 0xff
+
+    this.IFF1 = false
+    this.IFF2 = false
+    this.IM = 0
+  }
+
   // ─────────────────────────────────────────────────────────────────
   // 16-bit pair accessors (little-endian: low byte first)
   // ─────────────────────────────────────────────────────────────────

@@ -15,6 +15,11 @@ export class Memory {
     this.data.set(rom, 0)
   }
 
+  /** Clear the full address space (used before loading a game) */
+  clear(): void {
+    this.data.fill(0)
+  }
+
   read(addr: number): number {
     return this.data[addr & 0xffff] ?? 0
   }

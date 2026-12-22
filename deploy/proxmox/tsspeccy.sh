@@ -407,6 +407,7 @@ msg_ok "${APP} installed in container ${CTID}."
 cat <<EOF
   Web:        http://${IP}/
   App:        ${APP_DIR}
+  ROMs:      /srv/tsspeccy/roms/
   Version:    ${TARGET_REF}
   Update:     pct exec ${CTID} -- update
 EOF

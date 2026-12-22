@@ -10,6 +10,9 @@ dist/
 # Vite
 .vite/
 
+# ROMs content (games/ROMs stay on the server)
+/roms/
+
 # Environment
 .env
 .env.local

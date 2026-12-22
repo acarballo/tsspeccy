@@ -130,6 +130,7 @@ msg_ok "Node.js ready: $(node --version)"
 
 step "Preparing application directory"
 chown -R root:root "${APP_DIR}"
+install -d /srv/tsspeccy/roms/games /srv/tsspeccy/roms/system
 msg_ok "Application directory ready."
 
 step "Installing dependencies and building"
@@ -165,5 +166,6 @@ else
   printf '  Web:        http://<lxc-ip>/\n'
 fi
 printf '  App:        %s\n' "${APP_DIR}"
+printf '  ROMs:      /srv/tsspeccy/roms/\n'
 printf '  Version:    %s\n' "${TSSPECCY_VERSION}"
 printf '  Update:     sudo update\n'

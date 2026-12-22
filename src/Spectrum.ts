@@ -34,7 +34,7 @@ export class Spectrum {
     this.io       = new IOBus(this.keyboard, this.ula, this.beeper, this.tape, this.kempston)
     this.cpu      = new CPU(this.mem, this.io)
     this.renderer = new Renderer(canvas, this.ula)
-    this.loop     = new FrameLoop(this.cpu, this.ula, this.renderer, this.beeper, this.io, this.tape)
+    this.loop     = new FrameLoop(this.cpu, this.ula, this.renderer, this.beeper, this.io, this.tape, this.keyboard)
   }
 
   loadROM(rom: Uint8Array): void {
@@ -59,6 +59,66 @@ export class Spectrum {
   loadTape(data: Uint8Array, filename: string): void {
     const blocks = loadTape(data, filename)
     this.tape.load(blocks)
+  }
+
+  loadGame(
+    rom: Uint8Array,
+    snapshot?: { data: Uint8Array; filename: string },
+    tape?: { data: Uint8Array; filename: string },
+    options: { start?: boolean; playTape?: boolean } = {},
+  ): void {
+    this.loop.stop()
+    this.tape.eject()
+    this.mem.clear()
+    this.cpu.reset()
+    this.ula.reset()
+    this.keyboard.reset()
+    this.kempston.reset()
+
+    this.mem.loadROM(rom)
+    if (snapshot) {
+      loadSnapshot(snapshot.data, snapshot.filename, {
+        regs: this.cpu.regs,
+        halted: this.cpu.halted,
+        mem: this.mem,
+        ula: this.ula,
+      })
+      this.cpu.halted = false
+      this.ula.renderFrame()
+      this.renderer.drawFrame()
+    } else {
+      this.loop.fastBoot()
+    }
+
+    if (tape) {
+      const blocks = loadTape(tape.data, tape.filename)
+      this.tape.load(blocks)
+    }
+
+    if (options.start ?? true) {
+      this.loop.start()
+      if (tape && (options.playTape ?? true)) {
+        if (snapshot) {
+          this.tape.play()
+        } else {
+          this.loop.queueKeyMacro([
+            // Let the ROM finish booting after fastBoot before typing.
+            { keys: [], frames: 30 },
+            { keys: ['KeyJ'], frames: 4 },
+            { keys: [], frames: 4 },
+            { keys: ['AltLeft', 'KeyP'], frames: 4 },
+            { keys: [], frames: 4 },
+            { keys: ['AltLeft', 'KeyP'], frames: 4 },
+            { keys: [], frames: 4 },
+            { keys: ['Enter'], frames: 4 },
+            { keys: [], frames: 4 },
+          ], () => {
+            this.tape.rewind()
+            this.tape.play()
+          })
+        }
+      }
+    }
   }
 
   /**

@@ -56,6 +56,13 @@ export class ULA {
 
   constructor(private readonly mem: Memory) {}
 
+  reset(): void {
+    this.borderColour = 7
+    this.flashPhase = false
+    this.frameCount = 0
+    this.pixels.fill(0)
+  }
+
   // ─────────────────────────────────────────────────────────────────
   // I/O port write (called by CPU when it writes to port 0xFE)
   // ─────────────────────────────────────────────────────────────────

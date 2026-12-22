@@ -183,9 +183,107 @@
       font-family: inherit; font-size: 11px; cursor: pointer;
     }
     .hist-del:hover { border-color: #d75f5f; color: #d75f5f; }
+
+    /* ── Views / ROMs ──────────────────────────────────────── */
+    .hidden { display: none !important; }
+    #lab-view {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+    }
+    #roms-view {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      width: 100%;
+      max-width: 980px;
+    }
+    .roms-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .roms-header h1 small {
+      color: #888;
+      font-size: .7rem;
+      letter-spacing: .1em;
+      margin-left: 8px;
+    }
+    .roms-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .roms-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 16px;
+    }
+    .rom-card {
+      background: #222;
+      border: 1px solid #444;
+      border-radius: 6px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      cursor: pointer;
+      transition: border-color .12s, transform .12s;
+    }
+    .rom-card:hover { border-color: #00d7d7; transform: translateY(-1px); }
+    .rom-cover {
+      width: 100%;
+      height: 130px;
+      object-fit: cover;
+      background: #000;
+      display: block;
+    }
+    .rom-card-body {
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex: 1;
+    }
+    .rom-name { color: #00d7d7; font-size: .95rem; letter-spacing: .05em; }
+    .rom-desc { color: #999; font-size: .75rem; line-height: 1.45; flex: 1; white-space: pre-line; }
+    .rom-meta { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+    .rom-badge {
+      font-size: .65rem;
+      padding: 2px 6px;
+      border: 1px solid #555;
+      border-radius: 3px;
+      color: #aaa;
+    }
+    .rom-badge.snapshot { border-color: #00d7d7; color: #00d7d7; }
+    .rom-badge.tape { border-color: #d7af00; color: #d7af00; }
+    .rom-empty {
+      grid-column: 1 / -1;
+      color: #777;
+      text-align: center;
+      padding: 40px 16px;
+      border: 1px dashed #444;
+      border-radius: 6px;
+      line-height: 1.7;
+      font-size: .8rem;
+    }
+    .rom-empty code { color: #aaa; }
   </style>
 </head>
 <body>
+
+  <div id="roms-view" class="view">
+    <header class="roms-header">
+      <h1>ts<span>speccy</span> <small>roms</small></h1>
+      <div class="roms-actions">
+        <button id="btn-roms-refresh" class="primary">↻ Refresh</button>
+        <button id="btn-lab-open">🔬 Lab</button>
+      </div>
+    </header>
+    <p id="roms-status" class="status-bar">Loading ROMs…</p>
+    <div id="roms-list" class="roms-list"></div>
+  </div>
+
+  <div id="lab-view" class="view hidden">
 
   <h1>ts<span>speccy</span></h1>
 
@@ -219,6 +317,7 @@
 
   <!-- Main controls -->
   <div class="controls">
+    <button id="btn-roms">← ROMs</button>
     <button id="btn-load"  class="primary">📂 Load ROM</button>
     <button id="btn-snap"    class="accent"  disabled>🎮 Load Snapshot</button>
     <button id="btn-history" class="accent"  disabled>🕐 Recent</button>
@@ -368,6 +467,8 @@
 
   <!-- Debug panel container -->
   <div id="dbg-container" style="width:640px;margin:0 auto"></div>
+
+  </div><!-- /lab-view -->
 
   <script type="module" src="/src/main.ts"></script>
 </body>

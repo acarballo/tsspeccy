@@ -38,6 +38,13 @@ export class CPU {
     this.io = ioBus ?? new NullIOBus()
   }
 
+  reset(): void {
+    this.regs.reset()
+    this.halted = false
+    this.tStates = 0
+    this.eiPending = false
+  }
+
   // ─────────────────────────────────────────────────────────────────
   // Memory helpers
   // ─────────────────────────────────────────────────────────────────

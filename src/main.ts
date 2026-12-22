@@ -8,6 +8,8 @@ import {
   decodeSnapshot, formatDate, type HistoryEntry,
 } from './snapshot/SnapshotHistory.js'
 import { DebugPanel } from './debugger/DebugPanel.js'
+import { discoverRoms, fetchFileBytes } from './roms/RomService.js'
+import type { RomEntry } from './roms/RomScanner.js'
 
 const canvas    = document.getElementById('screen')    as HTMLCanvasElement
 const btnLoad   = document.getElementById('btn-load')   as HTMLButtonElement
@@ -19,13 +21,39 @@ const romInput  = document.getElementById('rom-input')  as HTMLInputElement
 const snapInput = document.getElementById('snap-input') as HTMLInputElement
 const statusEl  = document.getElementById('status')     as HTMLSpanElement
 const screenWrap = document.getElementById('screen-wrap')!
+const romsView = document.getElementById('roms-view')!
+const labView = document.getElementById('lab-view')!
+const romsList = document.getElementById('roms-list')!
+const romsStatus = document.getElementById('roms-status')!
+const btnRoms = document.getElementById('btn-roms') as HTMLButtonElement
+const btnRomsRefresh = document.getElementById('btn-roms-refresh') as HTMLButtonElement
+const btnLabOpen = document.getElementById('btn-lab-open') as HTMLButtonElement
 
 const spectrum = new Spectrum(canvas)
 let romLoaded = false
+const ROMS_BASE = new URL('roms/', document.baseURI).toString()
+let roms: RomEntry[] = []
+let romsLoaded = false
+let gameLoadSeq = 0
 
 function setStatus(msg: string, colour = '#888'): void {
   statusEl.textContent = msg
   statusEl.style.color = colour
+}
+
+function setRomsStatus(msg: string, colour = '#888'): void {
+  romsStatus.textContent = msg
+  romsStatus.style.color = colour
+}
+
+function markRomLoaded(): void {
+  romLoaded = true
+  btnStart.disabled = false
+  btnSnap.disabled = false
+  btnReset.disabled = false
+  btnTape.disabled = false
+  btnSave.disabled = false
+  hideWelcome()
 }
 
 const HTML_ESCAPES: Record<string, string> = {
@@ -43,14 +71,8 @@ async function loadROM(file: File): Promise<void> {
     const buf = await file.arrayBuffer()
     const romData = new Uint8Array(buf)
     spectrum.loadROM(romData)
-    romLoaded = true
+    markRomLoaded()
     setStatus(`ROM: ${file.name} (${buf.byteLength} bytes) — ready`, '#00d7d7')
-    btnStart.disabled  = false
-    btnSnap.disabled   = false
-    btnReset.disabled  = false
-    btnTape.disabled   = false
-    btnSave.disabled   = false
-    hideWelcome()
     // Persist ROM in localStorage so next visit loads automatically
     try {
       localStorage.setItem('tsspeccy_rom_name', file.name)
@@ -65,14 +87,8 @@ async function loadROM(file: File): Promise<void> {
 
 function loadROMFromData(name: string, data: Uint8Array): void {
   spectrum.loadROM(data)
-  romLoaded = true
+  markRomLoaded()
   setStatus(`ROM: ${name} (auto-loaded) — ready`, '#00d7d7')
-  btnStart.disabled  = false
-  btnSnap.disabled   = false
-  btnReset.disabled  = false
-  btnTape.disabled   = false
-  btnSave.disabled   = false
-  hideWelcome()
 }
 
 // ── Base64 helpers for localStorage ───────────────────────────────
@@ -331,6 +347,8 @@ function updateTapeUI(): void {
       { length: tp.totalBlocks() },
       (_, i) => `<div style="color:${i === blockIndex ? '#00d7d7' : '#666'}">${i+1}. ${escapeHtml(tp.blockDescription(i))}</div>`
     ).join('')
+  } else {
+    tapeBlocks.innerHTML = ''
   }
 }
 
@@ -562,3 +580,172 @@ setInterval(() => {
   fpsDisplay.style.color = colour
   fpsDisplay.textContent = `${fps} fps`
 }, 500)
+
+// ── ROMs view + router ────────────────────────────────────────────
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+function renderRomsList(): void {
+  if (roms.length === 0) {
+    romsList.innerHTML = `
+      <div class="rom-empty">
+        No ROMs found.<br>
+        Expected <code>roms/games/&lt;game&gt;/</code> and a shared ROM in <code>roms/system/</code>.
+      </div>`
+    return
+  }
+
+  romsList.innerHTML = roms.map(entry => {
+    const badges: string[] = []
+    if (entry.snapshot) badges.push(`<span class="rom-badge snapshot">Snapshot: ${escapeHtml(entry.snapshot.name)}</span>`)
+    if (entry.tape) badges.push(`<span class="rom-badge tape">Tape: ${escapeHtml(entry.tape.name)}</span>`)
+    if (badges.length === 0) badges.push('<span class="rom-badge">ROM</span>')
+
+    const cover = entry.coverUrl
+      ? `<img class="rom-cover" src="${escapeHtml(entry.coverUrl)}" alt="">`
+      : ''
+
+    return `
+      <article class="rom-card" data-game-id="${escapeHtml(entry.id)}">
+        ${cover}
+        <div class="rom-card-body">
+          <div class="rom-name">${escapeHtml(entry.name)}</div>
+          ${entry.description ? `<div class="rom-desc">${escapeHtml(entry.description)}</div>` : ''}
+          <div class="rom-meta">${badges.join('')}</div>
+        </div>
+      </article>`
+  }).join('')
+}
+
+async function refreshRoms(): Promise<boolean> {
+  setRomsStatus('Loading ROMs…', '#888')
+  try {
+    roms = await discoverRoms(ROMS_BASE)
+    romsLoaded = true
+    renderRomsList()
+    setRomsStatus(
+      roms.length === 0 ? 'No ROMs/games found in the roms folder.' : `${roms.length} game${roms.length === 1 ? '' : 's'} available`,
+      '#888',
+    )
+    return true
+  } catch (error) {
+    roms = []
+    romsLoaded = false
+    renderRomsList()
+    setRomsStatus(`ROMs error: ${errorMessage(error)}`, '#d75f5f')
+    return false
+  }
+}
+
+async function ensureRomsLoaded(): Promise<void> {
+  if (romsLoaded) return
+  const loaded = await refreshRoms()
+  if (!loaded) throw new Error('Could not load ROMs list')
+}
+
+async function enterGame(gameId: string): Promise<void> {
+  const seq = ++gameLoadSeq
+  spectrum.stop()
+  setStatus(`Loading game "${gameId}"…`, '#00d7d7')
+
+  try {
+    await ensureRomsLoaded()
+    if (seq !== gameLoadSeq) return
+
+    const entry = roms.find(item => item.id === gameId)
+    if (!entry) throw new Error(`Game "${gameId}" not found`)
+
+    const romData = await fetchFileBytes(entry.systemRom.url)
+    const snapshot = entry.snapshot
+      ? { data: await fetchFileBytes(entry.snapshot.url), filename: entry.snapshot.name }
+      : undefined
+    const tape = entry.tape
+      ? { data: await fetchFileBytes(entry.tape.url), filename: entry.tape.name }
+      : undefined
+    if (seq !== gameLoadSeq) return
+
+    if (entry.tape) spectrum.tape.onStateChange = () => updateTapeUI()
+    spectrum.loadGame(romData, snapshot, tape, {
+      start: entry.autostart,
+      playTape: entry.autoplay,
+    })
+
+    markRomLoaded()
+    btnStart.disabled = entry.autostart
+    btnStop.disabled = !entry.autostart
+    if (tape) {
+      tapePanel.style.display = ''
+      updateTapeUI()
+    } else {
+      tapePanel.style.display = 'none'
+    }
+
+    const parts = [entry.systemRom.name]
+    if (entry.snapshot) parts.push(entry.snapshot.name)
+    if (entry.tape) parts.push(entry.tape.name)
+    setStatus(`Game: ${entry.name} (${parts.join(' · ')})`, '#00d75f')
+    canvas.focus()
+  } catch (error) {
+    if (seq !== gameLoadSeq) return
+    setStatus(`Game error: ${errorMessage(error)}`, '#d75f5f')
+  }
+}
+
+function showView(view: 'roms' | 'lab'): void {
+  romsView.classList.toggle('hidden', view !== 'roms')
+  labView.classList.toggle('hidden', view !== 'lab')
+}
+
+async function handleRoute(): Promise<void> {
+  const hash = window.location.hash || '#/'
+  const match = /^#\/lab(?:\/(.*))?$/.exec(hash)
+
+  if (match) {
+    showView('lab')
+    const rawId = match[1]
+    if (rawId) {
+      let gameId: string
+      try {
+        gameId = decodeURIComponent(rawId)
+      } catch {
+        setStatus('Invalid game id.', '#d75f5f')
+        return
+      }
+      await enterGame(gameId)
+    } else {
+      setStatus(romLoaded ? 'Laboratory' : 'Laboratory — load a ROM to start.', '#888')
+    }
+    return
+  }
+
+  gameLoadSeq++
+  showView('roms')
+  spectrum.stop()
+  if (!romsLoaded) await refreshRoms()
+}
+
+romsList.addEventListener('click', event => {
+  const card = (event.target as Element).closest<HTMLElement>('.rom-card')
+  const gameId = card?.dataset['gameId']
+  if (gameId) location.hash = `#/lab/${encodeURIComponent(gameId)}`
+})
+
+btnRomsRefresh.addEventListener('click', () => {
+  void refreshRoms()
+})
+
+btnLabOpen.addEventListener('click', () => {
+  location.hash = '#/lab'
+})
+
+btnRoms.addEventListener('click', () => {
+  location.hash = '#/'
+})
+
+window.addEventListener('hashchange', () => {
+  void handleRoute()
+})
+
+void handleRoute()

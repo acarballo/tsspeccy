@@ -9,7 +9,7 @@ Requires Node.js 24 or newer.
 ```bash
 npm install
 npm run dev       # dev server at http://localhost:5173
-npm test          # run all tests (23 files / 276 tests)
+npm test          # run all tests (24 files / 285 tests)
 npm run build     # production build
 ```
 
@@ -174,6 +174,55 @@ tests/
 - [x] Speed control — ×0.5 to ×8; real FPS counter
 - [x] Scale control — ×1 to ×4 + fullscreen
 
+## ROMs
+
+The main screen lists games/ROMs discovered from a server-side folder. Click an
+entry to load its shared system ROM and its snapshot/tape into the laboratory
+screen (use **← ROMs** to return and **🔬 Lab** to open the manual emulator).
+
+Expected folder layout, served at `/roms/`:
+
+```text
+roms/
+  system/
+    48.rom                  # shared Spectrum ROM (or another .rom/.bin)
+  games/
+    arkanoid/
+      game.json             # optional metadata
+      arkanoid.z80          # snapshot (.z80/.sna) and/or tape (.tap/.tzx)
+      tune.tzx
+      cover.png             # optional card image
+```
+
+`game.json` is optional; if fields are omitted, the first matching snapshot,
+tape and cover in the folder are used, and the folder name becomes the title:
+
+```json
+{
+  "name": "Arkanoid",
+  "description": "Saved game",
+  "rom": "48.rom",
+  "snapshot": "arkanoid.z80",
+  "tape": "tune.tzx",
+  "cover": "cover.png",
+  "autostart": true,
+  "autoplay": true
+}
+```
+
+- `rom` is resolved against `roms/system/`; if omitted, `48.rom` is preferred.
+- `autostart: false` loads the entry without starting the emulator.
+- `autoplay: false` loads a tape without pressing play automatically.
+- Tape-only entries automatically type `LOAD ""` in BASIC and start the tape;
+  entries that also provide a snapshot load the snapshot and start the tape
+  directly.
+- Unsupported or missing files produce a visible error in the laboratory status bar.
+
+For local development, run `npm run dev` with a `roms/` folder at the project
+root: the Vite dev server emulates the Nginx JSON autoindex. In production,
+Nginx serves `/roms/` using `autoindex_format json` and a read-only bind mount
+(see **Deployment**).
+
 ## Deployment
 
 tsspeccy is a static single-page app: ROMs, tapes and snapshots are handled
@@ -186,11 +235,13 @@ serve under a subpath).
 
 ```bash
 cp docker.env.example docker.env
-# edit WEB_PORT if 8080 is already in use
+# edit WEB_PORT if 8080 is already in use and ROMS_DIR if needed
 bash deploy/docker/update.sh       # or: docker compose --env-file docker.env up -d --build
 ```
 
-The app is available at `http://<host-ip>:8080/`. Update with
+The app is available at `http://<host-ip>:8080/`. `ROMS_DIR` (default `./roms`)
+is mounted read-only at `/roms` in the Nginx container; create
+`roms/system/` and `roms/games/` there. Update with
 `bash deploy/docker/update.sh` (or `TSSPECCY_VERSION=v0.1.0 bash deploy/docker/update.sh`).
 The version defaults to `main`; `latest` resolves the newest `vX.Y.Z` tag if
 one exists. Stop with `docker compose --env-file docker.env down`.
@@ -229,7 +280,9 @@ sudo env TSSPECCY_VERSION=latest update    # newest vX.Y.Z tag, or main if none
 
 The update script rebuilds into a staging directory and atomically swaps the
 published files, keeping the previous version if the build fails. Files live
-in `/srv/tsspeccy/app` (checkout) and `/var/www/tsspeccy` (published site).
+in `/srv/tsspeccy/app` (checkout), `/var/www/tsspeccy` (published site) and
+`/srv/tsspeccy/roms` (ROMs: `system/` and `games/`, mount or copy your folder
+there; Nginx serves it with JSON autoindex).
 
 ## Where to find games
 
