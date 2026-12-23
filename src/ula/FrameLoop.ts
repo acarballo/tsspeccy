@@ -22,20 +22,21 @@ export interface KeyMacroStep {
  *   - Result: emulator runs at 60/50 = 120% real speed
  *
  * Solution: track real elapsed time with performance.now().
- *   - Target: one frame every FRAME_MS = 1000/50 = 20ms
+ *   - Target: one frame every FRAME_MS = 69888 / 3.5 MHz ≈ 19.968 ms (~50.08 Hz PAL)
  *   - Each rAF tick computes how many frames are due and runs them
- *   - If we're behind, we catch up (up to MAX_CATCHUP frames)
+ *   - If we're behind, we catch up (up to maxCatchup frames)
  *   - If we're ahead, we skip rendering and wait for next tick
  *
  * Speed control:
- *   - speedFactor = 1.0 → real ZX Spectrum speed (50 Hz)
+ *   - speedFactor = 1.0 → real ZX Spectrum PAL speed (~50.08 Hz)
  *   - speedFactor = 2.0 → double speed (fast loading)
  *   - speedFactor = 0.5 → half speed (slow motion)
  */
 
-const FRAMES_PER_SECOND = 50
-const FRAME_MS          = 1000 / FRAMES_PER_SECOND  // 20ms per frame
-const MAX_CATCHUP       = 4    // never run more than this many frames per tick
+export const PAL_FRAME_RATE = 3_500_000 / TSTATES_PER_FRAME // ~50.0801 Hz
+const FRAME_MS          = 1000 / PAL_FRAME_RATE // ~19.968 ms per frame
+const MAX_CATCHUP       = 4    // normal-speed catch-up cap per rAF tick
+const MAX_CATCHUP_FAST  = 8    // higher-speed catch-up cap (e.g. x8 on 60 Hz)
 
 export class FrameLoop {
   private running     = false
@@ -44,7 +45,20 @@ export class FrameLoop {
   private frameDebt   = 0       // accumulated ms we owe
 
   /** Speed multiplier: 1.0 = normal, 2.0 = double, 0.5 = half */
-  speedFactor = 1.0
+  private _speedFactor = 1.0
+
+  get speedFactor(): number { return this._speedFactor }
+
+  set speedFactor(value: number) {
+    if (!Number.isFinite(value) || value <= 0) return
+    this._speedFactor = value
+    this.frameDebt = 0
+    if (this.running) this.lastTime = performance.now()
+  }
+
+  private get maxCatchup(): number {
+    return this._speedFactor > 4 ? MAX_CATCHUP_FAST : MAX_CATCHUP
+  }
 
   // ── Real FPS counter ─────────────────────────────────────────────
   private fpsFrameCount = 0
@@ -277,15 +291,15 @@ export class FrameLoop {
     const elapsed = now - this.lastTime
     this.lastTime = now
 
-    // Clamp elapsed to avoid huge catch-up after tab switch / breakpoint
-    const clampedElapsed = Math.min(elapsed, FRAME_MS * MAX_CATCHUP)
-
-    // Accumulate debt at the requested speed
-    this.frameDebt += clampedElapsed * this.speedFactor
+    // Clamp elapsed and debt to avoid huge catch-up after tab switch / breakpoint
+    const maxCatchup = this.maxCatchup
+    const maxDebt = FRAME_MS * maxCatchup
+    const clampedElapsed = Math.min(elapsed, maxDebt)
+    this.frameDebt = Math.min(this.frameDebt + clampedElapsed * this.speedFactor, maxDebt)
 
     // Run as many emulated frames as the debt allows
     let framesRun = 0
-    while (this.frameDebt >= FRAME_MS && framesRun < MAX_CATCHUP) {
+    while (this.frameDebt >= FRAME_MS && framesRun < maxCatchup) {
       this.runOneFrame()
       this.frameDebt -= FRAME_MS
       framesRun++

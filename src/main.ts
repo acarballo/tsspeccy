@@ -9,6 +9,7 @@ import {
 } from './snapshot/SnapshotHistory.js'
 import { DebugPanel } from './debugger/DebugPanel.js'
 import { discoverRoms, fetchFileBytes } from './roms/RomService.js'
+import { PAL_FRAME_RATE } from './ula/FrameLoop.js'
 import type { RomEntry } from './roms/RomScanner.js'
 
 const canvas    = document.getElementById('screen')    as HTMLCanvasElement
@@ -580,7 +581,7 @@ crtSelect.addEventListener('change', () => {
 setInterval(() => {
   if (!spectrum.isRunning()) { fpsDisplay.textContent = ''; return }
   const fps    = spectrum.fps
-  const target = Math.round(50 * spectrum.speed)
+  const target = Math.round(PAL_FRAME_RATE * spectrum.speed)
   const colour = fps >= target - 2 ? '#00d700'   // good: green
                : fps >= target - 8 ? '#d7af00'   // slow: amber
                : '#d75f5f'                        // bad:  red
