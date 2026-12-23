@@ -24,7 +24,7 @@ ZX Spectrum 48K emulator in TypeScript (browser, Vite). All emulation logic live
 
 - `src/Spectrum.ts` wires `Memory`, `CPU`, `ULA`, `Renderer`, `FrameLoop`, `Keyboard`, `Kempston`, `IOBus`, `Beeper`, `TapePlayer`. UI in `main.ts` talks only to `Spectrum`.
 - `CPU` takes `Memory` plus an optional `IIOBus` (defaults to `NullIOBus` returning `0xFF`), so unit tests can construct `new CPU(mem)` standalone. `step()` returns T-states consumed.
-- `FrameLoop` drives emulation at 50 Hz: asserts the maskable interrupt, runs CPU until `TSTATES_PER_FRAME`, renders, then `requestAnimationFrame`. `turboLoad` runs tape loading without rendering/audio.
+- `FrameLoop` drives emulation at 50 Hz: asserts the maskable interrupt, runs CPU until `TSTATES_PER_FRAME`, renders, then `requestAnimationFrame`. `turboLoad` runs tape loading without rendering/audio. It also handles automatic `LOAD ""` key macros and pauses tape when the 48K ROM waits for BASIC keyboard input (e.g. POKE menus in tape loaders), resuming once the prompt is answered.
 - `Memory`: ROM `0x0000-0x3FFF` read-only; `write()` silently drops ROM writes, while `poke()`/`load()` bypass protection for snapshots/tests.
 - Tape and snapshots require a ROM to be loaded in the UI (`loadROM` fast-boots past RAM test). Snapshot formats: `.z80` v1/v2/v3 and `.sna`; tape: `.tap`, `.tzx` and `.blk` (TAP alias). See `src/tape/TapeLoader.ts` and `src/snapshot/SnapshotLoader.ts` for dispatch/format detection.
 - ULA palette/attribute decoding lives in `src/ula/palette.ts`; `Renderer` draws the 320×240 (border + 256×192) canvas. Internal resolution stays fixed; UI scaling is CSS only.

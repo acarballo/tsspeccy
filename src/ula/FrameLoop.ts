@@ -60,6 +60,8 @@ export class FrameLoop {
     onDone?: (() => void) | undefined
   } | null = null
 
+  private tapePausedForInput = false
+
   constructor(
     private readonly cpu:      CPU,
     private readonly ula:      ULA,
@@ -256,6 +258,7 @@ export class FrameLoop {
     this.running = false
     cancelAnimationFrame(this.rafId)
     this.clearKeyMacro()
+    this.tapePausedForInput = false
     this.beeper.stop()
   }
 
@@ -323,5 +326,29 @@ export class FrameLoop {
 
     this.beeper.endFrame(tStates)
     this.advanceKeyMacro()
+    this.updateTapeInputPause()
+  }
+
+  /**
+   * Some tape loaders (e.g. BASIC POKE menus) stop and wait for keyboard input
+   * while the tape is still playing. Pause tape while the 48K ROM is in its
+   * BASIC keyboard wait loop, and resume once the program moves on.
+   */
+  private updateTapeInputPause(): void {
+    const pc = this.cpu.regs.PC
+    const waitingForKeyboard = pc === 0x15de || pc === 0x162c
+
+    if (this.tapePausedForInput) {
+      if (!waitingForKeyboard) {
+        if (this.tape.state === 'paused') this.tape.play()
+        this.tapePausedForInput = false
+      }
+      return
+    }
+
+    if (waitingForKeyboard && this.tape.state === 'playing') {
+      this.tape.pause()
+      this.tapePausedForInput = true
+    }
   }
 }

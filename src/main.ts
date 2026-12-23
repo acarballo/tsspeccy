@@ -337,8 +337,15 @@ const tapeBlocks = document.getElementById('tape-blocks') as HTMLElement
 function updateTapeUI(): void {
   const tp = spectrum.tape
   const blockIndex = tp.blockIndex
+  const total = tp.totalBlocks()
+  const blockLabel = tp.state === 'finished'
+    ? `${total}/${total}`
+    : `${Math.min(blockIndex + 1, total)}/${total}`
+  const stateLabel = tp.state === 'paused'
+    ? ' · paused'
+    : tp.state === 'finished' ? ' · finished' : ''
   tapeStatus.textContent = tp.isLoaded()
-    ? `Block ${blockIndex + 1}/${tp.totalBlocks()} — ${tp.currentBlock()?.description ?? ''}`
+    ? `Block ${blockLabel} — ${tp.currentBlock()?.description ?? ''}${stateLabel}`
     : 'No tape loaded'
 
   // Block list

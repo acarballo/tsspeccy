@@ -9,7 +9,7 @@ Requires Node.js 24 or newer.
 ```bash
 npm install
 npm run dev       # dev server at http://localhost:5173
-npm test          # run all tests (25 files / 291 tests)
+npm test          # run all tests (26 files / 293 tests)
 npm run build     # production build
 ```
 
@@ -215,7 +215,9 @@ tape and cover in the folder are used, and the folder name becomes the title:
 - `autoplay: false` loads a tape without pressing play automatically.
 - Tape-only entries automatically type `LOAD ""` in BASIC and start the tape;
   entries that also provide a snapshot load the snapshot and start the tape
-  directly.
+  directly. If a BASIC loader asks for keyboard input while the tape is playing
+  (for example a POKE menu), the tape pauses automatically and resumes when the
+  prompt is answered.
 - A file ending in `.inicio.z80` (for example `Manic Miner.inicio.z80`) is a
   **quick-start snapshot**: it is preferred over normal snapshots and the tape,
   and tape autoplay is disabled for quick-start snapshots. Generate it manually
