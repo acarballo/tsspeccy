@@ -9,7 +9,7 @@ Requires Node.js 24 or newer.
 ```bash
 npm install
 npm run dev       # dev server at http://localhost:5173
-npm test          # run all tests (27 files / 296 tests)
+npm test          # run all tests (29 files / 301 tests)
 npm run build     # production build
 ```
 
@@ -171,7 +171,7 @@ tests/
 - [x] Tape — `.tap`, `.tzx` and `.blk` (TAP alias); TZX blocks 0x10/0x11/0x12/0x13/0x14/0x20, turbo load
 - [x] Debugger — registers, disassembler, breakpoints, step/run
 - [x] CRT filters — scanlines, full CRT effect
-- [x] Speed control — ×0.5 to ×8 (~50.08 Hz PAL at ×1; high speeds depend on display/CPU); real FPS counter
+- [x] Speed control — ×0.5 to ×8 (~50.08 Hz PAL at ×1; high speeds depend on display/CPU; audio muted outside ×1); real FPS counter
 - [x] Scale control — ×1 to ×4 + fullscreen
 
 ## ROMs

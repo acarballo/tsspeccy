@@ -135,9 +135,14 @@ export class FrameLoop {
 
   fastBoot(maxFrames = 150): void {
     for (let f = 0; f < maxFrames; f++) {
+      this.ula.startFrame()
       this.cpu.interrupt()
       let t = 0
-      while (t < TSTATES_PER_FRAME) t += this.cpu.step()
+      while (t < TSTATES_PER_FRAME) {
+        const stepped = this.cpu.step()
+        this.ula.advance(stepped)
+        t += stepped
+      }
       if (this.cpu.regs.IFF1 && this.cpu.regs.IM === 1) break
     }
     this.ula.renderFrame()
@@ -222,10 +227,12 @@ export class FrameLoop {
         }
 
         // Run one frame silently (no beeper, no render)
+        this.ula.startFrame()
         this.cpu.interrupt()
         let t = 0
         while (t < TSTATES_PER_FRAME) {
           const stepped = this.cpu.step()
+          this.ula.advance(stepped)
           this.tape.advanceTstates(stepped)
           t += stepped
         }
@@ -328,12 +335,14 @@ export class FrameLoop {
   // ─────────────────────────────────────────────────────────────────
 
   private runOneFrame(): void {
+    this.ula.startFrame()
     this.cpu.interrupt()
 
     let tStates = 0
     while (tStates < TSTATES_PER_FRAME) {
       this.io.currentTstate = tStates
       const stepped = this.cpu.step()
+      this.ula.advance(stepped)
       this.tape.advanceTstates(stepped)
       tStates += stepped
     }

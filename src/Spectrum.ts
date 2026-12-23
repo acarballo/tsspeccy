@@ -163,9 +163,13 @@ export class Spectrum {
     downloadSnapshot(data, filename)
   }
 
-  /** Speed multiplier: 1.0 = normal ZX Spectrum speed (50 Hz) */
+  /** Speed multiplier: 1.0 = normal ZX Spectrum speed (PAL ~50.08 Hz) */
   get speed(): number { return this.loop.speedFactor }
-  set speed(v: number) { this.loop.speedFactor = Math.max(0.25, Math.min(8, v)) }
+  set speed(v: number) {
+    const next = Math.max(0.25, Math.min(8, v))
+    this.loop.speedFactor = next
+    this.beeper.setSpeedFactor(next)
+  }
 
   /** Real measured frames per second (updated once per second) */
   get fps(): number { return this.loop.fps }

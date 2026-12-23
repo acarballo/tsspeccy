@@ -40,11 +40,21 @@ export const BORDER_H  = 24   // pixels, top and bottom
 export const CANVAS_W  = SCREEN_W + BORDER_W * 2   // 320
 export const CANVAS_H  = SCREEN_H + BORDER_H * 2   // 240
 
-/** Total T-states per frame (50 Hz, 3.5 MHz Z80) */
+/** Total T-states per frame (~50.08 Hz PAL, 3.5 MHz) */
 export const TSTATES_PER_FRAME = 69888
+export const TSTATES_PER_LINE  = 224
+export const LINES_PER_FRAME   = 312
+const ACTIVE_START_LINE        = 64
+const ACTIVE_END_LINE          = ACTIVE_START_LINE + SCREEN_H // 256
 
 /** Flash toggles every 16 frames (~1.56 Hz at 50 Hz) */
 const FLASH_FRAMES = 16
+
+/** Normal-brightness border palette (BRIGHT is not applied to border) */
+const NORMAL_PALETTE = [
+  0x000000ff, 0x0000d7ff, 0xd70000ff, 0xd700d7ff,
+  0x00d700ff, 0x00d7d7ff, 0xd7d700ff, 0xd7d7d7ff,
+]
 
 export class ULA {
   /** Raw RGBA pixel buffer (CANVAS_W × CANVAS_H × 4 bytes) */
@@ -53,6 +63,10 @@ export class ULA {
   private borderColour = 7   // White by default (bits 2-0 of port 0xFE)
   private flashPhase   = false
   private frameCount   = 0
+  private readonly lineBorderColours = new Uint8Array(LINES_PER_FRAME)
+  private lineCapturesActive = false
+  private scanline = 0
+  private scanlineTstates = 0
 
   constructor(private readonly mem: Memory) {}
 
@@ -61,6 +75,38 @@ export class ULA {
     this.flashPhase = false
     this.frameCount = 0
     this.pixels.fill(0)
+    this.lineBorderColours.fill(7)
+    this.lineCapturesActive = false
+    this.scanline = 0
+    this.scanlineTstates = 0
+  }
+
+  /** Start a new frame and begin capturing border colour per scanline. */
+  startFrame(): void {
+    this.scanline = 0
+    this.scanlineTstates = 0
+    this.lineBorderColours.fill(this.borderColour)
+    this.lineCapturesActive = true
+  }
+
+  /** Advance the ULA clock by CPU T-states, capturing border changes per line. */
+  advance(tstates: number): void {
+    if (!this.lineCapturesActive) this.startFrame()
+    this.scanlineTstates += tstates
+    while (this.scanlineTstates >= TSTATES_PER_LINE) {
+      this.scanlineTstates -= TSTATES_PER_LINE
+      this.scanline++
+      if (this.scanline < LINES_PER_FRAME) {
+        this.lineBorderColours[this.scanline] = this.borderColour
+      }
+    }
+  }
+
+  getScanline(): number { return this.scanline }
+
+  getLineBorderColour(line: number): number {
+    if (!this.lineCapturesActive) return this.borderColour
+    return this.lineBorderColours[Math.max(0, Math.min(LINES_PER_FRAME - 1, line))] ?? this.borderColour
   }
 
   // ─────────────────────────────────────────────────────────────────
@@ -132,39 +178,43 @@ export class ULA {
 
   private renderBorder(): void {
     // Border uses only normal brightness (no BRIGHT flag)
-    const borderRGBA = this.getBorderRGBA()
-    const totalPixels = CANVAS_W * CANVAS_H
+    const borderRGBA = (line: number): number => {
+      const colour = this.getLineBorderColour(line)
+      return NORMAL_PALETTE[colour] ?? 0xd7d7d7ff
+    }
 
-    // Top border
-    for (let i = 0; i < CANVAS_W * BORDER_H; i++) {
-      writePixel(this.pixels, i * 4, borderRGBA)
+    // Top border (map canvas rows onto the top border scanlines)
+    for (let row = 0; row < BORDER_H; row++) {
+      const line = Math.min(ACTIVE_START_LINE - 1, Math.floor((row * ACTIVE_START_LINE) / BORDER_H))
+      const rgba = borderRGBA(line)
+      const rowStart = row * CANVAS_W
+      for (let col = 0; col < CANVAS_W; col++) {
+        writePixel(this.pixels, (rowStart + col) * 4, rgba)
+      }
     }
     // Bottom border
-    const bottomStart = (BORDER_H + SCREEN_H) * CANVAS_W
-    for (let i = bottomStart; i < totalPixels; i++) {
-      writePixel(this.pixels, i * 4, borderRGBA)
+    const bottomScanlines = LINES_PER_FRAME - ACTIVE_END_LINE
+    for (let row = 0; row < BORDER_H; row++) {
+      const line = Math.min(LINES_PER_FRAME - 1, ACTIVE_END_LINE + Math.floor((row * bottomScanlines) / BORDER_H))
+      const rgba = borderRGBA(line)
+      const rowStart = (BORDER_H + SCREEN_H + row) * CANVAS_W
+      for (let col = 0; col < CANVAS_W; col++) {
+        writePixel(this.pixels, (rowStart + col) * 4, rgba)
+      }
     }
-    // Left and right strips on screen rows
+    // Left and right strips on screen rows (one Spectrum scanline per row)
     for (let row = 0; row < SCREEN_H; row++) {
+      const rgba = borderRGBA(ACTIVE_START_LINE + row)
       const rowStart = (BORDER_H + row) * CANVAS_W
       // Left
       for (let col = 0; col < BORDER_W; col++) {
-        writePixel(this.pixels, (rowStart + col) * 4, borderRGBA)
+        writePixel(this.pixels, (rowStart + col) * 4, rgba)
       }
       // Right
       for (let col = BORDER_W + SCREEN_W; col < CANVAS_W; col++) {
-        writePixel(this.pixels, (rowStart + col) * 4, borderRGBA)
+        writePixel(this.pixels, (rowStart + col) * 4, rgba)
       }
     }
-  }
-
-  private getBorderRGBA(): number {
-    // Import inline to avoid circular deps
-    const NORMAL_PALETTE = [
-      0x000000ff, 0x0000d7ff, 0xd70000ff, 0xd700d7ff,
-      0x00d700ff, 0x00d7d7ff, 0xd7d700ff, 0xd7d7d7ff,
-    ]
-    return NORMAL_PALETTE[this.borderColour] ?? 0xd7d7d7ff
   }
 
   // ─────────────────────────────────────────────────────────────────

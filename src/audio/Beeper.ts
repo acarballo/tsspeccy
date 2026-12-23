@@ -75,8 +75,8 @@ export class Beeper {
 
   private level = 0
   private transitions: Array<{ tstate: number; level: number }> = []
-  private frameStart = 0
   private tstatesPerFrame: number
+  private muted = false
 
   /** Current audio preset */
   preset: AudioPreset = 'tv'
@@ -95,10 +95,31 @@ export class Beeper {
   start(): void {
     if (this.ctx) return
     this.ctx = new AudioContext()
+    this.resetTimeline()
+    this.buildChain()
+  }
+
+  /** Mute audio outside real-time (x1) speed and reset the audio timeline. */
+  setSpeedFactor(speed: number): void {
+    const muted = speed !== 1
+    if (muted === this.muted) return
+    this.muted = muted
+    this.resetTimeline()
+    this.updateGain()
+  }
+
+  private resetTimeline(): void {
     this.totalTstates      = 0
     this.bufferStartTstate = 0
     this.transitions       = []
-    this.buildChain()
+    this.level             = 0
+  }
+
+  private updateGain(): void {
+    if (!this.gainNode || !this.ctx) return
+    const cfg = PRESETS[this.preset]
+    const gain = this.muted ? 0 : cfg.gain * this.volume
+    this.gainNode.gain.setTargetAtTime(gain, this.ctx.currentTime, 0.01)
   }
 
   stop(): void {
@@ -113,8 +134,8 @@ export class Beeper {
     this.highpass   = null
     this.lowpass    = null
     this.compressor = null
-    this.gainNode   = null
-    this.transitions = []
+    this.gainNode = null
+    this.resetTimeline()
   }
 
   resume(): void { this.ctx?.resume() }
@@ -133,18 +154,13 @@ export class Beeper {
       this.lowpass.frequency.setTargetAtTime(cfg.lowpassHz, this.ctx.currentTime, 0.01)
       this.lowpass.Q.setTargetAtTime(cfg.lowpassQ, this.ctx.currentTime, 0.01)
     }
-    if (this.gainNode) {
-      this.gainNode.gain.setTargetAtTime(cfg.gain * this.volume, this.ctx.currentTime, 0.01)
-    }
+    this.updateGain()
   }
 
   /** Set master volume 0–1 */
   setVolume(v: number): void {
     this.volume = Math.max(0, Math.min(1, v))
-    if (this.gainNode && this.ctx) {
-      const cfg = PRESETS[this.preset]
-      this.gainNode.gain.setTargetAtTime(cfg.gain * this.volume, this.ctx.currentTime, 0.01)
-    }
+    this.updateGain()
   }
 
   static presetList(): Array<{ id: AudioPreset; label: string }> {
@@ -191,7 +207,7 @@ export class Beeper {
 
     // 5. Gain — final volume control
     this.gainNode = this.ctx.createGain()
-    this.gainNode.gain.value = cfg.gain * this.volume
+    this.gainNode.gain.value = this.muted ? 0 : cfg.gain * this.volume
 
     // Connect chain
     this.processor.connect(this.highpass)
@@ -213,12 +229,12 @@ export class Beeper {
 
   writePort(value: number, frameTstate: number): void {
     const newLevel = (value >> 4) & 1
-    if (newLevel !== this.level) {
-      this.level = newLevel
-      // Store absolute T-state so fill() can compare regardless of
-      // how many frames have elapsed since this transition was queued
-      this.transitions.push({ tstate: this.totalTstates + frameTstate, level: newLevel })
-    }
+    if (newLevel === this.level) return
+    this.level = newLevel
+    if (this.muted) return
+    // Store absolute T-state so fill() can compare regardless of
+    // how many frames have elapsed since this transition was queued
+    this.transitions.push({ tstate: this.totalTstates + frameTstate, level: newLevel })
   }
 
   /** Total T-states elapsed across all frames — used for absolute timing */
@@ -240,6 +256,12 @@ export class Beeper {
     const sampleRate       = this.ctx.sampleRate
     const tstatesPerSample = TSTATE_RATE / sampleRate
     const bufLen           = out.length
+
+    if (this.muted) {
+      out.fill(0)
+      this.bufferStartTstate += bufLen * tstatesPerSample
+      return
+    }
 
     let currentLevel = this.level
     let ti = 0
