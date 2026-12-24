@@ -1,84 +1,42 @@
 /**
  * SaveSnapshot
  *
- * Serialises the current emulator state into a .z80 v1 file
- * (uncompressed, 30-byte header + 49152 bytes of RAM).
- *
- * Z80 v1 header layout (30 bytes):
- *   0   A
- *   1   F
- *   2   C
- *   3   B
- *   4   L
- *   5   H
- *   6   PC lo  (0x00 in v2/v3 — we use v1 so this holds the real PC)
- *   7   PC hi
- *   8   SP lo
- *   9   SP hi
- *   10  I
- *   11  R  (bit 7 preserved)
- *   12  misc: bit0=R bit7, bits 1-3=border, bit5=compressed(0=no)
- *   13  E
- *   14  D
- *   15  C'
- *   16  B'
- *   17  E'
- *   18  D'
- *   19  L'
- *   20  H'
- *   21  A'
- *   22  F'
- *   23  IY lo
- *   24  IY hi
- *   25  IX lo
- *   26  IX hi
- *   27  IFF1  (0=disabled, 1=enabled)
- *   28  IFF2
- *   29  IM (bits 1-0)
- *
- * RAM: bytes 30–49181 = 0x4000–0xFFFF (49152 bytes, uncompressed)
+ * Serialises the current emulator state into a .z80 file:
+ *   48K: uncompressed v1 (30-byte header + 49152 bytes of RAM).
+ *   128K: uncompressed v3 (87-byte header + eight 16K RAM pages).
  */
 
 import type { Registers } from '../cpu/Registers.js'
 import type { Memory }    from '../memory/Memory.js'
 import type { ULA }       from '../ula/ULA.js'
+import type { AY38912 }   from '../audio/AY.js'
 
 export interface SnapshotSource {
   regs:   Registers
   halted: boolean
   mem:    Memory
   ula:    ULA
+  ay?:    AY38912
 }
 
 const HEADER_SIZE = 30
-const RAM_SIZE    = 49152  // 0x4000–0xFFFF
+const RAM_SIZE    = 49152  // 0x4000–0xFFFF (48K)
 const TOTAL_SIZE  = HEADER_SIZE + RAM_SIZE
 
-/**
- * Serialise current state to a .z80 v1 snapshot.
- * Returns a Uint8Array ready to be saved/downloaded.
- */
-export function saveZ80(src: SnapshotSource): Uint8Array {
-  const out  = new Uint8Array(TOTAL_SIZE)
+function writeMainHeader(out: Uint8Array, src: SnapshotSource, pc: number): void {
   const regs = src.regs
-
-  // ── Header ──────────────────────────────────────────────────────
   out[0]  = regs.A
   out[1]  = regs.F
   out[2]  = regs.C
   out[3]  = regs.B
   out[4]  = regs.L
   out[5]  = regs.H
-  // Note: in z80 v1 format, PC=0x0000 signals a v2/v3 file.
-  // In practice the Spectrum's PC is never 0 when a game is running,
-  // but we guard against it just in case.
-  const pc = regs.PC === 0 ? 0x0001 : regs.PC
-  out[6]  = pc & 0xff         // PC lo
-  out[7]  = (pc >> 8) & 0xff  // PC hi
+  out[6]  = pc & 0xff
+  out[7]  = (pc >> 8) & 0xff
   out[8]  = regs.SP & 0xff
   out[9]  = (regs.SP >> 8) & 0xff
   out[10] = regs.I
-  out[11] = regs.R & 0x7f          // bits 0-6 of R
+  out[11] = regs.R & 0x7f
   // misc byte: bit0=R bit7, bits3-1=border colour, bit5=0 (uncompressed)
   out[12] = ((regs.R & 0x80) ? 1 : 0) | ((src.ula.getBorderColour() & 0x07) << 1)
   out[13] = regs.E
@@ -98,12 +56,53 @@ export function saveZ80(src: SnapshotSource): Uint8Array {
   out[27] = regs.IFF1 ? 1 : 0
   out[28] = regs.IFF2 ? 1 : 0
   out[29] = regs.IM & 0x03
+}
 
-  // ── RAM 0x4000–0xFFFF ───────────────────────────────────────────
+/** Serialise current state to .z80 (v1 for 48K, v3 for 128K). */
+export function saveZ80(src: SnapshotSource): Uint8Array {
+  if (src.mem.model === '128') return saveZ80V3(src)
+
+  const out = new Uint8Array(TOTAL_SIZE)
+  // In v1 PC=0x0000 signals a v2/v3 file; guard against that edge case.
+  const pc = src.regs.PC === 0 ? 0x0001 : src.regs.PC
+  writeMainHeader(out, src, pc)
+
   for (let addr = 0x4000; addr <= 0xffff; addr++) {
     out[HEADER_SIZE + (addr - 0x4000)] = src.mem.read(addr)
   }
+  return out
+}
 
+/** Serialise current 128K state to .z80 v3 with all 8 RAM banks. */
+export function saveZ80V3(src: SnapshotSource): Uint8Array {
+  const EXT_LEN = 55
+  const PREFIX = 32 + EXT_LEN // 87
+  const PAGE_BLOCK = 3 + 0x4000
+  const out = new Uint8Array(PREFIX + 8 * PAGE_BLOCK)
+
+  // v2/v3 marker: PC field in the classic header is zero.
+  writeMainHeader(out, src, 0)
+
+  // Extended header (length 55, bytes 32..86)
+  out[30] = EXT_LEN & 0xff
+  out[31] = (EXT_LEN >> 8) & 0xff
+  out[32] = src.regs.PC & 0xff
+  out[33] = (src.regs.PC >> 8) & 0xff
+  out[34] = 4 // hardware: 128K (v3 numbering)
+  out[35] = src.mem.readPort7FFD() & 0xff
+  out[36] = 0 // standard ROM
+  out[37] = 0 // emulation flags
+  out[38] = src.ay?.getSelectedRegister() ?? 0
+  for (let i = 0; i < 16; i++) out[39 + i] = src.ay?.readRegister(i) ?? 0
+
+  let offset = PREFIX
+  for (let bank = 0; bank < 8; bank++) {
+    out[offset]     = 0xff // uncompressed length 0xFFFF
+    out[offset + 1] = 0xff
+    out[offset + 2] = bank + 3 // 128K page numbers 3..10
+    out.set(src.mem.getBank(bank), offset + 3)
+    offset += PAGE_BLOCK
+  }
   return out
 }
 

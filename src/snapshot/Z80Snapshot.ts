@@ -20,12 +20,14 @@
 import type { Registers } from '../cpu/Registers.js'
 import type { Memory }    from '../memory/Memory.js'
 import type { ULA }       from '../ula/ULA.js'
+import type { AY38912 }   from '../audio/AY.js'
 
 export interface SnapshotTarget {
   regs: Registers
   halted: boolean
   mem: Memory
   ula: ULA
+  ay?: AY38912
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -144,14 +146,18 @@ export function loadZ80(data: Uint8Array, target: SnapshotTarget): void {
   regs.PC = pcV2
 
   const hardware = data[34]!
-  // For 48K: hardware=0 (v2) or 0/1 (v3).  We only support 48K here.
-  if (extLen >= 54) {
-    // v3 extras (port 0x7FFD, AY registers, etc.) — ignore for 48K
+  const isV3 = extLen >= 54
+  const is128 =
+    (isV3 && (hardware === 4 || hardware === 5 || hardware === 6 || hardware === 85 || hardware === 87)) ||
+    (!isV3 && (hardware === 3 || hardware === 4))
+
+  if (is128) {
+    mem.setModel('128')
+    ula.setModel('128')
   }
 
   // Data blocks start after the extended header
   let offset = 32 + extLen
-
   while (offset < data.length) {
     if (offset + 3 > data.length) break
 
@@ -162,11 +168,27 @@ export function loadZ80(data: Uint8Array, target: SnapshotTarget): void {
     const pageData = decompressPage(data, offset, blockLen)
     offset += blockLen === 0xffff ? 16384 : blockLen
 
-    // 48K page mapping
-    switch (pageNum) {
-      case 4: mem.load(0x8000, pageData); break   // RAM page 2
-      case 5: mem.load(0xc000, pageData); break   // RAM page 0
-      case 8: mem.load(0x4000, pageData); break   // Screen RAM (page 5)
+    if (is128) {
+      // 128K: pages 3-10 map directly to RAM banks 0-7.
+      if (pageNum >= 3 && pageNum <= 10) {
+        mem.loadBank(pageNum - 3, pageData)
+      }
+    } else {
+      // 48K mode page mapping (legacy numbering used by 48K snapshots).
+      switch (pageNum) {
+        case 4: mem.load(0x8000, pageData); break   // RAM page 2
+        case 5: mem.load(0xc000, pageData); break   // RAM page 0
+        case 8: mem.load(0x4000, pageData); break   // Screen RAM (page 5)
+      }
+    }
+  }
+
+  if (is128) {
+    // Byte 35: last value written to port 0x7FFD.
+    mem.writePort7FFD(data[35] ?? 0)
+    if (target.ay) {
+      target.ay.selectRegister(data[38] ?? 0)
+      for (let i = 0; i < 16; i++) target.ay.writeRegister(i, data[39 + i] ?? 0)
     }
   }
 }

@@ -16,7 +16,11 @@
  *   'warm'     — enhanced bass, pleasantly rounded
  */
 
+import type { AY38912 } from './AY.js'
+import type { SpectrumModel } from '../memory/Memory.js'
+
 const TSTATE_RATE = 3_500_000
+const TSTATE_RATE_128 = 3_546_894
 const BUFFER_SIZE = 2048
 
 export type AudioPreset = 'raw' | 'tv' | 'monitor' | 'warm'
@@ -77,6 +81,9 @@ export class Beeper {
   private transitions: Array<{ tstate: number; level: number }> = []
   private tstatesPerFrame: number
   private muted = false
+  private tstateRate = TSTATE_RATE
+  private ay: AY38912 | null = null
+  private ayEnabled = false
 
   /** Current audio preset */
   preset: AudioPreset = 'tv'
@@ -120,6 +127,15 @@ export class Beeper {
     const cfg = PRESETS[this.preset]
     const gain = this.muted ? 0 : cfg.gain * this.volume
     this.gainNode.gain.setTargetAtTime(gain, this.ctx.currentTime, 0.01)
+  }
+
+  attachAY(ay: AY38912): void {
+    this.ay = ay
+  }
+
+  setModel(model: SpectrumModel): void {
+    this.tstateRate = model === '128' ? TSTATE_RATE_128 : TSTATE_RATE
+    this.ayEnabled = model === '128' && this.ay !== null
   }
 
   stop(): void {
@@ -254,7 +270,8 @@ export class Beeper {
     if (!this.ctx) return
     const out              = e.outputBuffer.getChannelData(0)
     const sampleRate       = this.ctx.sampleRate
-    const tstatesPerSample = TSTATE_RATE / sampleRate
+    const tstatesPerSample = this.tstateRate / sampleRate
+    const ayTicksPerSample = this.ayEnabled ? (this.tstateRate / 2) / sampleRate : 0
     const bufLen           = out.length
 
     if (this.muted) {
@@ -280,6 +297,9 @@ export class Beeper {
       }
 
       out[i] = currentLevel === 1 ? 0.5 : -0.5
+      if (this.ayEnabled && this.ay) {
+        out[i] = (out[i] ?? 0) + this.ay.nextSample(ayTicksPerSample) * 0.5
+      }
     }
 
     this.transitions.splice(0, ti)

@@ -1,6 +1,6 @@
 # AGENTS.md
 
-ZX Spectrum 48K emulator in TypeScript (browser, Vite). All emulation logic lives in `src/`; `index.html` + `src/main.ts` are the browser UI.
+ZX Spectrum 48K/128K emulator in TypeScript (browser, Vite). All emulation logic lives in `src/`; `index.html` + `src/main.ts` are the browser UI.
 
 ## Commands
 
@@ -24,14 +24,15 @@ ZX Spectrum 48K emulator in TypeScript (browser, Vite). All emulation logic live
 
 - `src/Spectrum.ts` wires `Memory`, `CPU`, `ULA`, `Renderer`, `FrameLoop`, `Keyboard`, `Kempston`, `IOBus`, `Beeper`, `TapePlayer`. UI in `main.ts` talks only to `Spectrum`.
 - `CPU` takes `Memory` plus an optional `IIOBus` (defaults to `NullIOBus` returning `0xFF`), so unit tests can construct `new CPU(mem)` standalone. `step()` returns T-states consumed.
-- Audio (`Beeper`) is muted outside ×1 speed to avoid out-of-sync synthesis; speed changes reset the audio/emulation timing debt.
-- `FrameLoop` drives emulation at PAL ~50.08 Hz (`TSTATES_PER_FRAME = 69888` at 3.5 MHz): asserts the maskable interrupt, runs CPU until `TSTATES_PER_FRAME`, renders, then `requestAnimationFrame`. `speedFactor` resets frame debt on change; catch-up is capped (4 frames per tick, 8 above ×4). `turboLoad` runs tape loading without rendering/audio. It also handles automatic `LOAD ""` key macros, pauses tape in ROM keyboard-wait/PAUSE (title) loops, and resumes only when the ROM `LD-BYTES` loader is waiting for the next tape block (covers POKE menus and multi-load games such as Outrun).
-- `Memory`: ROM `0x0000-0x3FFF` read-only; `write()` silently drops ROM writes, while `poke()`/`load()` bypass protection for snapshots/tests.
-- Tape and snapshots require a ROM to be loaded in the UI (`loadROM` fast-boots past RAM test). Snapshot formats: `.z80` v1/v2/v3 and `.sna`; tape: `.tap`, `.tzx` and `.blk` (TAP alias). See `src/tape/TapeLoader.ts` and `src/snapshot/SnapshotLoader.ts` for dispatch/format detection.
-- ULA palette/attribute decoding lives in `src/ula/palette.ts`; `Renderer` draws the 320×240 (border + 256×192) canvas. Internal resolution stays fixed; UI scaling is CSS only.
+- Audio (`Beeper` + AY on 128K) is muted outside ×1 speed to avoid out-of-sync synthesis; speed changes reset the audio/emulation timing debt.
+- Timing is per-model (`TIMING_48K`: 312×224 T / ~50.08 Hz; `TIMING_128K`: 311×228 T / ~50.02 Hz; constant exports remain 48K values). `FrameLoop` drives emulation at the active model rate: asserts the maskable interrupt, runs CPU until `TSTATES_PER_FRAME`, renders, then `requestAnimationFrame`. `speedFactor` resets frame debt on change; catch-up is capped (4 frames per tick, 8 above ×4). `turboLoad` runs tape loading without rendering/audio. It also handles automatic `LOAD ""` key macros, pauses tape in ROM keyboard-wait/PAUSE (title) loops, and resumes only when the ROM `LD-BYTES` loader is waiting for the next tape block (covers POKE menus and multi-load games such as Outrun).
+- `Memory` is banked for both models: 1×16K ROM + fixed banks 5/2/0 for 48K; 2×16K ROM pages + 8×16K RAM banks, `0x7FFD` paging (bits 0-2 bank, bit3 screen 5/7, bit4 ROM, bit5 lock) and `readScreen()`. Model is inferred from ROM size (16K=48K, 32K=128K). `write()` silently drops ROM writes while `poke()`/`load()` bypass protection for snapshots/tests.
+- Tape and snapshots require a ROM to be loaded in the UI (`loadROM` fast-boots past RAM test). Snapshot formats: `.z80` v1/v2/v3 and `.sna` (48K and 128K; v2/v3 hardware IDs; 128K pages 3-10 map to banks 0-7); saving writes v1 for 48K and v3 for 128K. Tape: `.tap`, `.tzx` and `.blk` (TAP alias). See `src/tape/TapeLoader.ts` and `src/snapshot/SnapshotLoader.ts` for dispatch/format detection.
+- ULA palette/attribute decoding lives in `src/ula/palette.ts`; `Renderer` draws the 320×240 (border + 256×192) canvas. Internal resolution stays fixed; UI scaling is CSS only. `ULA` captures border colour per scanline and reads screen memory via `Memory.readScreen()` (bank 5/7 in 128K).
+- 128K `IOBus` decodes `0x7FFD` and AY ports (`0xFFFD` select / `0xBFFD` data); `AY38912` handles registers and basic tone/noise/envelope synthesis mixed into `Beeper` on 128K. Known limits: no cycle-exact memory contention, floating bus or precise /INT timing.
 - Snapshot history and ROM persistence use `localStorage` (`tsspeccy_rom_*` keys in `main.ts`; history module is `src/snapshot/SnapshotHistory.ts`).
 - UI has two hash-routed views: `#/` lists ROMs/games and `#/lab` (or `#/lab/<gameId>`) opens the manual emulator/lab. Discovery lives in `src/roms/RomScanner.ts` + `src/roms/RomService.ts`, consuming Nginx `autoindex_format json` from `/roms/games/` and shared ROMs from `/roms/system/`. Local `npm run dev` emulates that autoindex via the Vite plugin in `vite.config.ts`.
-- Game loading resets memory/CPU/ULA/keyboard/Kempston and tape before loading (`Spectrum.loadGame`); `game.json` is optional metadata (`name`, `description`, `rom`, `snapshot`, `tape`, `cover`, `autostart`, `autoplay`). Files ending in `.inicio.z80` are quick-start snapshots (preferred over normal snapshots/tape, tape autoplay forced off). Do not commit `roms/` content (ROMs/games); it is ignored and bind-mounted at deploy.
+- Game loading resets memory/CPU/ULA/keyboard/Kempston/tape/AY before loading (`Spectrum.loadGame`); `game.json` is optional metadata (`name`, `description`, `rom`, `snapshot`, `tape`, `cover`, `autostart`, `autoplay`). Use `"rom": "128-es.rom"` to select the 128K model; model follows ROM size. Files ending in `.inicio.z80` are quick-start snapshots (preferred over normal snapshots/tape, tape autoplay forced off). Do not commit `roms/` content (ROMs/games); it is ignored and bind-mounted at deploy.
 
 ## Deploy
 

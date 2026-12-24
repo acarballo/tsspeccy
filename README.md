@@ -1,6 +1,6 @@
 # tsspeccy 🎮
 
-ZX Spectrum 48K emulator in TypeScript, runs in the browser.
+ZX Spectrum 48K/128K emulator in TypeScript, runs in the browser.
 
 ## Quick start
 
@@ -9,15 +9,19 @@ Requires Node.js 24 or newer.
 ```bash
 npm install
 npm run dev       # dev server at http://localhost:5173
-npm test          # run all tests (29 files / 305 tests)
+npm test          # run all tests (34 files / 322 tests)
 npm run build     # production build
 ```
 
 ## How to use
 
 ### 1. Load ROM
-Click **📂 Load ROM** and select the Spectrum 48K ROM file (`48.rom`, 16 KB).  
-The emulator fast-boots past the RAM test and lands directly in the BASIC editor.
+Click **📂 Load ROM** and select a Spectrum ROM file:
+
+- `48.rom` (16 KB) for a 48K Spectrum.
+- `128-es.rom` (32 KB = two 16 KB ROM pages) for a 128K Spectrum (including Spanish 128 ROM).
+
+The machine model is detected automatically from the ROM size. The 48K ROM fast-boots past the RAM test into BASIC; 128K loads its banked memory, paging port `0x7FFD`, shadow screen and AY-3-8912 registers/sound.
 
 ### 2. Load a game
 
@@ -145,10 +149,10 @@ CLEAR 32767    → clear memory above address
 ```
 src/
   cpu/          ← Z80 CPU (all opcodes + CB/ED/DD/FD prefixes)
-  memory/       ← 64 KB address space, ROM protection
+  memory/       ← 48K/128K banked RAM, 1/2 ROM pages, 0x7FFD paging
   ula/          ← Video (ULA), frame loop, renderer
   io/           ← I/O bus, keyboard matrix
-  audio/        ← Beeper (Web Audio API)
+  audio/        ← Beeper + AY-3-8912 (Web Audio API)
   tape/         ← TAP/TZX parser and player
   snapshot/     ← Z80 (v1/v2/v3) and SNA snapshot loader
   debugger/     ← Disassembler and debug panel
@@ -166,15 +170,18 @@ tests/
 
 - [x] Z80 CPU — all opcodes, CB/ED/DD/FD/DDCB/FDCB prefixes
 - [x] R register auto-increment, EI one-instruction delay
-- [x] ULA — 256×192 bitmap, 16 colours, flash, border
+- [x] 48K and 128K models — banked RAM, dual ROM, 0x7FFD paging, shadow screen
+- [x] ULA — 256×192 bitmap, 16 colours, flash, border; per-scanline border capture
 - [x] Keyboard — full 5×8 matrix; Kempston joystick (arrows + Alt fire)
-- [x] Audio — beeper with Web Audio API, presets and volume control
-- [x] Snapshots — `.z80` v1/v2/v3 and `.sna`, plus `.z80` save and browser history
+- [x] Audio — beeper + AY-3-8912 (128K) with Web Audio API, presets and volume control
+- [x] Snapshots — `.z80` v1/v2/v3 and `.sna` (48K and 128K), plus `.z80` save (v1 48K / v3 128K) and browser history
 - [x] Tape — `.tap`, `.tzx` and `.blk` (TAP alias); TZX blocks 0x10/0x11/0x12/0x13/0x14/0x20, turbo load
 - [x] Debugger — registers, disassembler, breakpoints, step/run
 - [x] CRT filters — scanlines, full CRT effect
 - [x] Speed control — ×0.5 to ×8 (~50.08 Hz PAL at ×1; high speeds depend on display/CPU; audio muted outside ×1); real FPS counter
 - [x] Scale control — ×1 to ×4 + fullscreen
+
+> Current accuracy limits: paging, shadow screen, AY registers/basic synthesis and scanline border capture are modeled, but memory contention, floating bus and precise `/INT` timing are not cycle-exact yet.
 
 ## ROMs
 
@@ -187,7 +194,8 @@ Expected folder layout, served at `/roms/`:
 ```text
 roms/
   system/
-    48.rom                  # shared Spectrum ROM (or another .rom/.bin)
+    48.rom                  # shared 48K ROM (16 KB)
+    128-es.rom              # optional shared 128K ROM (32 KB)
   games/
     arkanoid/
       game.json             # optional metadata
@@ -212,7 +220,7 @@ tape and cover in the folder are used, and the folder name becomes the title:
 }
 ```
 
-- `rom` is resolved against `roms/system/`; if omitted, `48.rom` is preferred.
+- `rom` is resolved against `roms/system/`; if omitted, `48.rom` is preferred. Select `"rom": "128-es.rom"` for a 128K entry; the model is inferred from the ROM size (16 KB = 48K, 32 KB = 128K).
 - `autostart: false` loads the entry without starting the emulator.
 - `autoplay: false` loads a tape without pressing play automatically.
 - Tape-only entries automatically type `LOAD ""` in BASIC and start the tape;

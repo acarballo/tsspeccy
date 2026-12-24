@@ -1,4 +1,4 @@
-import { Memory } from '../memory/Memory.js'
+import type { Memory, SpectrumModel } from '../memory/Memory.js'
 import { decodeAttr, writePixel } from './palette.js'
 
 /**
@@ -40,12 +40,35 @@ export const BORDER_H  = 24   // pixels, top and bottom
 export const CANVAS_W  = SCREEN_W + BORDER_W * 2   // 320
 export const CANVAS_H  = SCREEN_H + BORDER_H * 2   // 240
 
-/** Total T-states per frame (~50.08 Hz PAL, 3.5 MHz) */
-export const TSTATES_PER_FRAME = 69888
-export const TSTATES_PER_LINE  = 224
-export const LINES_PER_FRAME   = 312
-const ACTIVE_START_LINE        = 64
-const ACTIVE_END_LINE          = ACTIVE_START_LINE + SCREEN_H // 256
+export interface MachineTiming {
+  tstatesPerFrame: number
+  tstatesPerLine: number
+  linesPerFrame: number
+  activeStartLine: number
+  frameRate: number
+}
+
+/** 48K: 312 lines × 224 T-states at 3.5 MHz => ~50.08 Hz PAL. */
+export const TIMING_48K: MachineTiming = {
+  tstatesPerFrame: 69888,
+  tstatesPerLine: 224,
+  linesPerFrame: 312,
+  activeStartLine: 64,
+  frameRate: 3_500_000 / 69888,
+}
+
+/** 128K/+2 PAL: 311 lines × 228 T-states at 3.546894 MHz => ~50.02 Hz. */
+export const TIMING_128K: MachineTiming = {
+  tstatesPerFrame: 70908,
+  tstatesPerLine: 228,
+  linesPerFrame: 311,
+  activeStartLine: 63,
+  frameRate: 3_546_894 / 70908,
+}
+
+export const TSTATES_PER_FRAME = TIMING_48K.tstatesPerFrame
+export const TSTATES_PER_LINE  = TIMING_48K.tstatesPerLine
+export const LINES_PER_FRAME   = TIMING_48K.linesPerFrame
 
 /** Flash toggles every 16 frames (~1.56 Hz at 50 Hz) */
 const FLASH_FRAMES = 16
@@ -63,12 +86,26 @@ export class ULA {
   private borderColour = 7   // White by default (bits 2-0 of port 0xFE)
   private flashPhase   = false
   private frameCount   = 0
-  private readonly lineBorderColours = new Uint8Array(LINES_PER_FRAME)
+  private timing: MachineTiming = TIMING_48K
+  private lineBorderColours = new Uint8Array(TIMING_48K.linesPerFrame)
   private lineCapturesActive = false
   private scanline = 0
   private scanlineTstates = 0
 
   constructor(private readonly mem: Memory) {}
+
+  setModel(model: SpectrumModel): void {
+    this.timing = model === '128' ? TIMING_128K : TIMING_48K
+    this.lineBorderColours = new Uint8Array(this.timing.linesPerFrame)
+    this.lineCapturesActive = false
+    this.scanline = 0
+    this.scanlineTstates = 0
+  }
+
+  get tstatesPerFrame(): number { return this.timing.tstatesPerFrame }
+  get tstatesPerLine(): number  { return this.timing.tstatesPerLine }
+  get linesPerFrame(): number   { return this.timing.linesPerFrame }
+  get frameRate(): number       { return this.timing.frameRate }
 
   reset(): void {
     this.borderColour = 7
@@ -93,10 +130,10 @@ export class ULA {
   advance(tstates: number): void {
     if (!this.lineCapturesActive) this.startFrame()
     this.scanlineTstates += tstates
-    while (this.scanlineTstates >= TSTATES_PER_LINE) {
-      this.scanlineTstates -= TSTATES_PER_LINE
+    while (this.scanlineTstates >= this.timing.tstatesPerLine) {
+      this.scanlineTstates -= this.timing.tstatesPerLine
       this.scanline++
-      if (this.scanline < LINES_PER_FRAME) {
+      if (this.scanline < this.timing.linesPerFrame) {
         this.lineBorderColours[this.scanline] = this.borderColour
       }
     }
@@ -106,7 +143,8 @@ export class ULA {
 
   getLineBorderColour(line: number): number {
     if (!this.lineCapturesActive) return this.borderColour
-    return this.lineBorderColours[Math.max(0, Math.min(LINES_PER_FRAME - 1, line))] ?? this.borderColour
+    const clamped = Math.max(0, Math.min(this.timing.linesPerFrame - 1, line))
+    return this.lineBorderColours[clamped] ?? this.borderColour
   }
 
   // ─────────────────────────────────────────────────────────────────
@@ -183,9 +221,13 @@ export class ULA {
       return NORMAL_PALETTE[colour] ?? 0xd7d7d7ff
     }
 
+    const activeStart = this.timing.activeStartLine
+    const activeEnd = activeStart + SCREEN_H
+    const totalLines = this.timing.linesPerFrame
+
     // Top border (map canvas rows onto the top border scanlines)
     for (let row = 0; row < BORDER_H; row++) {
-      const line = Math.min(ACTIVE_START_LINE - 1, Math.floor((row * ACTIVE_START_LINE) / BORDER_H))
+      const line = Math.min(activeStart - 1, Math.floor((row * activeStart) / BORDER_H))
       const rgba = borderRGBA(line)
       const rowStart = row * CANVAS_W
       for (let col = 0; col < CANVAS_W; col++) {
@@ -193,9 +235,9 @@ export class ULA {
       }
     }
     // Bottom border
-    const bottomScanlines = LINES_PER_FRAME - ACTIVE_END_LINE
+    const bottomScanlines = totalLines - activeEnd
     for (let row = 0; row < BORDER_H; row++) {
-      const line = Math.min(LINES_PER_FRAME - 1, ACTIVE_END_LINE + Math.floor((row * bottomScanlines) / BORDER_H))
+      const line = Math.min(totalLines - 1, activeEnd + Math.floor((row * bottomScanlines) / BORDER_H))
       const rgba = borderRGBA(line)
       const rowStart = (BORDER_H + SCREEN_H + row) * CANVAS_W
       for (let col = 0; col < CANVAS_W; col++) {
@@ -204,7 +246,7 @@ export class ULA {
     }
     // Left and right strips on screen rows (one Spectrum scanline per row)
     for (let row = 0; row < SCREEN_H; row++) {
-      const rgba = borderRGBA(ACTIVE_START_LINE + row)
+      const rgba = borderRGBA(activeStart + row)
       const rowStart = (BORDER_H + row) * CANVAS_W
       // Left
       for (let col = 0; col < BORDER_W; col++) {
@@ -227,8 +269,8 @@ export class ULA {
       const attrBase   = ULA.attrAddress(0, y)
 
       for (let xByte = 0; xByte < 32; xByte++) {
-        const bitmap = this.mem.read(bitmapBase + xByte)
-        const attr   = this.mem.read(attrBase   + xByte)
+        const bitmap = this.mem.readScreen(bitmapBase + xByte)
+        const attr   = this.mem.readScreen(attrBase   + xByte)
         const { ink, paper } = decodeAttr(attr, this.flashPhase)
 
         for (let bit = 7; bit >= 0; bit--) {

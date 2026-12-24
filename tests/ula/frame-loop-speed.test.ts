@@ -28,7 +28,7 @@ function makeLoop(speed = 1) {
   const noop = () => {}
   const loop = new FrameLoop(
     cpu as any,
-    { startFrame: noop, advance: noop, renderFrame: noop } as any,
+    { startFrame: noop, advance: noop, renderFrame: noop, tstatesPerFrame: TSTATES_PER_FRAME, frameRate: PAL_FRAME_RATE } as any,
     { drawFrame: noop } as any,
     { start: noop, stop: noop, resume: noop, endFrame: noop } as any,
     { currentTstate: 0 } as any,

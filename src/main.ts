@@ -9,7 +9,6 @@ import {
 } from './snapshot/SnapshotHistory.js'
 import { DebugPanel } from './debugger/DebugPanel.js'
 import { discoverRoms, fetchFileBytes } from './roms/RomService.js'
-import { PAL_FRAME_RATE } from './ula/FrameLoop.js'
 import type { RomEntry } from './roms/RomScanner.js'
 
 const canvas    = document.getElementById('screen')    as HTMLCanvasElement
@@ -73,7 +72,8 @@ async function loadROM(file: File): Promise<void> {
     const romData = new Uint8Array(buf)
     spectrum.loadROM(romData)
     markRomLoaded()
-    setStatus(`ROM: ${file.name} (${buf.byteLength} bytes) — ready`, '#00d7d7')
+    const model = romData.length > 0x4000 ? '128K' : '48K'
+    setStatus(`ROM: ${file.name} (${buf.byteLength} bytes, ${model}) — ready`, '#00d7d7')
     // Persist ROM in localStorage so next visit loads automatically
     try {
       localStorage.setItem('tsspeccy_rom_name', file.name)
@@ -89,7 +89,8 @@ async function loadROM(file: File): Promise<void> {
 function loadROMFromData(name: string, data: Uint8Array): void {
   spectrum.loadROM(data)
   markRomLoaded()
-  setStatus(`ROM: ${name} (auto-loaded) — ready`, '#00d7d7')
+  const model = data.length > 0x4000 ? '128K' : '48K'
+  setStatus(`ROM: ${name} (auto-loaded, ${model}) — ready`, '#00d7d7')
 }
 
 // ── Base64 helpers for localStorage ───────────────────────────────
@@ -587,7 +588,7 @@ crtSelect.addEventListener('change', () => {
 setInterval(() => {
   if (!spectrum.isRunning()) { fpsDisplay.textContent = ''; return }
   const fps    = spectrum.fps
-  const target = Math.round(PAL_FRAME_RATE * spectrum.speed)
+  const target = Math.round(spectrum.frameRate * spectrum.speed)
   const colour = fps >= target - 2 ? '#00d700'   // good: green
                : fps >= target - 8 ? '#d7af00'   // slow: amber
                : '#d75f5f'                        // bad:  red

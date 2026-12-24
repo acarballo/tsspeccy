@@ -1,5 +1,5 @@
 import { CPU }                    from '../cpu/CPU.js'
-import { ULA, TSTATES_PER_FRAME } from './ULA.js'
+import { ULA, TIMING_48K } from './ULA.js'
 import { Renderer }               from './Renderer.js'
 import { Beeper }                 from '../audio/Beeper.js'
 import { IOBus }                  from '../io/IOBus.js'
@@ -33,7 +33,7 @@ export interface KeyMacroStep {
  *   - speedFactor = 0.5 → half speed (slow motion)
  */
 
-export const PAL_FRAME_RATE = 3_500_000 / TSTATES_PER_FRAME // ~50.0801 Hz
+export const PAL_FRAME_RATE = TIMING_48K.frameRate // ~50.0801 Hz (48K)
 const FRAME_MS          = 1000 / PAL_FRAME_RATE // ~19.968 ms per frame
 const MAX_CATCHUP       = 4    // normal-speed catch-up cap per rAF tick
 const MAX_CATCHUP_FAST  = 8    // higher-speed catch-up cap (e.g. x8 on 60 Hz)
@@ -138,7 +138,7 @@ export class FrameLoop {
       this.ula.startFrame()
       this.cpu.interrupt()
       let t = 0
-      while (t < TSTATES_PER_FRAME) {
+      while (t < this.ula.tstatesPerFrame) {
         const stepped = this.cpu.step()
         this.ula.advance(stepped)
         t += stepped
@@ -230,7 +230,7 @@ export class FrameLoop {
         this.ula.startFrame()
         this.cpu.interrupt()
         let t = 0
-        while (t < TSTATES_PER_FRAME) {
+        while (t < this.ula.tstatesPerFrame) {
           const stepped = this.cpu.step()
           this.ula.advance(stepped)
           this.tape.advanceTstates(stepped)
@@ -299,16 +299,17 @@ export class FrameLoop {
     this.lastTime = now
 
     // Clamp elapsed and debt to avoid huge catch-up after tab switch / breakpoint
+    const frameMs = 1000 / this.ula.frameRate
     const maxCatchup = this.maxCatchup
-    const maxDebt = FRAME_MS * maxCatchup
+    const maxDebt = frameMs * maxCatchup
     const clampedElapsed = Math.min(elapsed, maxDebt)
     this.frameDebt = Math.min(this.frameDebt + clampedElapsed * this.speedFactor, maxDebt)
 
     // Run as many emulated frames as the debt allows
     let framesRun = 0
-    while (this.frameDebt >= FRAME_MS && framesRun < maxCatchup) {
+    while (this.frameDebt >= frameMs && framesRun < maxCatchup) {
       this.runOneFrame()
-      this.frameDebt -= FRAME_MS
+      this.frameDebt -= frameMs
       framesRun++
     }
 
@@ -339,7 +340,7 @@ export class FrameLoop {
     this.cpu.interrupt()
 
     let tStates = 0
-    while (tStates < TSTATES_PER_FRAME) {
+    while (tStates < this.ula.tstatesPerFrame) {
       this.io.currentTstate = tStates
       const stepped = this.cpu.step()
       this.ula.advance(stepped)
