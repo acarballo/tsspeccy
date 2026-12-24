@@ -292,7 +292,8 @@ const KEMPSTON_ONLY = new Set(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'])
 const KEMPSTON_FIRE = new Set(['AltLeft','AltRight'])
 
 canvas.addEventListener('keydown', e => {
-  const blocked = ['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight',
+  const blocked = ['Space','Backspace','Delete','ArrowUp','ArrowDown','ArrowLeft','ArrowRight',
+                   'AltLeft','AltRight',
                    'F1','F2','F3','F4','F5','F6','F7','F8','F9','F10','F11','F12']
   if (blocked.includes(e.code)) e.preventDefault()
 
@@ -318,6 +319,11 @@ canvas.addEventListener('keyup', e => {
   }
 })
 canvas.addEventListener('click',  () => canvas.focus())
+
+window.addEventListener('blur', () => {
+  spectrum.keyboard.reset()
+  spectrum.kempston.reset()
+})
 
 // ── Keyboard help ──────────────────────────────────────────────────
 

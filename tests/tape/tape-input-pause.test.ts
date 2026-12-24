@@ -34,14 +34,34 @@ describe('FrameLoop tape pause during BASIC keyboard waits', () => {
     expect(tape.state).toBe('paused')
   })
 
-  it('resumes tape once the prompt is answered and the program moves on', () => {
+  it('resumes tape once the prompt is answered and the ROM loader waits for data', () => {
     const pc = { PC: 0x15de }
     const { loop, tape } = makeLoop(pc)
 
     ;(loop as any).updateTapeInputPause()
     expect(tape.state).toBe('paused')
 
+    pc.PC = 0xc15d // in-game menu code, not loading yet
+    ;(loop as any).updateTapeInputPause()
+    expect(tape.state).toBe('paused')
+
     pc.PC = 0x0574 // ROM LD-BYTES waiting for tape
+    ;(loop as any).updateTapeInputPause()
+    expect(tape.state).toBe('playing')
+  })
+
+  it('pauses in the ROM PAUSE/title loop and resumes on the next tape load', () => {
+    const pc = { PC: 0x1f3e }
+    const { loop, tape } = makeLoop(pc)
+
+    ;(loop as any).updateTapeInputPause()
+    expect(tape.state).toBe('paused')
+
+    pc.PC = 0x1f3e
+    ;(loop as any).updateTapeInputPause()
+    expect(tape.state).toBe('paused')
+
+    pc.PC = 0x5f3 // inside LD-BYTES waiting for the next multi-load block
     ;(loop as any).updateTapeInputPause()
     expect(tape.state).toBe('playing')
   })

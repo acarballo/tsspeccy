@@ -353,23 +353,33 @@ export class FrameLoop {
   }
 
   /**
-   * Some tape loaders (e.g. BASIC POKE menus) stop and wait for keyboard input
-   * while the tape is still playing. Pause tape while the 48K ROM is in its
-   * BASIC keyboard wait loop, and resume once the program moves on.
+   * Some tape loaders stop and wait for keyboard input while the tape is still
+   * playing (e.g. BASIC POKE menus), and multi-load games return to a ROM wait
+   * routine on their title/menu screens before requesting the next tape block.
+   * Pause the tape there and resume only when the ROM tape loader is actually
+   * waiting for data again (PC in LD-BYTES), so the next block is not missed.
    */
   private updateTapeInputPause(): void {
     const pc = this.cpu.regs.PC
-    const waitingForKeyboard = pc === 0x15de || pc === 0x162c
+    const waitingForInput =
+      pc === 0x15de || pc === 0x162c || // BASIC keyboard wait
+      pc === 0x1f3d || pc === 0x1f3e    // ROM PAUSE/delay loop (HALT + frame wait)
+    const inTapeLoader = pc >= 0x0556 && pc <= 0x0600 // ROM LD-BYTES
 
     if (this.tapePausedForInput) {
-      if (!waitingForKeyboard) {
-        if (this.tape.state === 'paused') this.tape.play()
+      if (this.tape.state !== 'paused') {
+        // The user resumed/stopped the tape manually.
+        this.tapePausedForInput = false
+        return
+      }
+      if (inTapeLoader) {
+        this.tape.play()
         this.tapePausedForInput = false
       }
       return
     }
 
-    if (waitingForKeyboard && this.tape.state === 'playing') {
+    if (waitingForInput && this.tape.state === 'playing') {
       this.tape.pause()
       this.tapePausedForInput = true
     }

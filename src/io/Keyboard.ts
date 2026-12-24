@@ -73,21 +73,60 @@ const KEY_MAP: Readonly<Record<string, MatrixKey>> = {
   'KeyB':        { row: 7, bit: 4 },
 }
 
+/** PC keys that map to a combination of Spectrum matrix keys */
+const KEY_ALIASES: Readonly<Record<string, readonly string[]>> = {
+  Backspace: ['ShiftLeft', 'Digit0'], // Spectrum DELETE (Caps Shift + 0)
+  Delete:    ['ShiftLeft', 'Digit0'],
+}
+
 export class Keyboard {
   /** Pressed state per row, bit N = 1 means key is DOWN (inverted on read) */
   private readonly matrix = new Uint8Array(8)
+  /** Reference counts per matrix position so overlapping keys/aliases release correctly */
+  private readonly counts = new Uint8Array(64)
+
+  private press(key: MatrixKey): void {
+    const idx = key.row * 8 + key.bit
+    const count = (this.counts[idx] ?? 0) + 1
+    this.counts[idx] = count
+    if (count === 1) this.matrix[key.row]! |= (1 << key.bit)
+  }
+
+  private release(key: MatrixKey): void {
+    const idx = key.row * 8 + key.bit
+    const count = this.counts[idx] ?? 0
+    if (count <= 1) {
+      this.counts[idx] = 0
+      this.matrix[key.row]! &= ~(1 << key.bit) & 0xff
+    } else {
+      this.counts[idx] = count - 1
+    }
+  }
 
   keyDown(code: string): void {
+    const alias = KEY_ALIASES[code]
+    if (alias) {
+      for (const aliasCode of alias) this.keyDown(aliasCode)
+      return
+    }
     const key = KEY_MAP[code]
-    if (key) this.matrix[key.row]! |= (1 << key.bit)
+    if (key) this.press(key)
   }
 
   keyUp(code: string): void {
+    const alias = KEY_ALIASES[code]
+    if (alias) {
+      for (const aliasCode of alias) this.keyUp(aliasCode)
+      return
+    }
     const key = KEY_MAP[code]
-    if (key) this.matrix[key.row]! &= ~(1 << key.bit) & 0xff
+    if (key) this.release(key)
   }
 
-  reset(): void { this.matrix.fill(0) }
+  reset(): void {
+    this.matrix.fill(0)
+    this.counts.fill(0)
+  }
 
   /**
    * Read keyboard state for a given port high byte.

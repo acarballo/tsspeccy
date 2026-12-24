@@ -121,3 +121,34 @@ describe('Keyboard – ShiftRight maps to same row as ShiftLeft', () => {
     expect(kbd.read(0xfe) & 0x01).toBe(0)
   })
 })
+
+describe('Keyboard – editing aliases', () => {
+  it('Backspace presses Caps Shift + 0 (Spectrum DELETE)', () => {
+    const kbd = new Keyboard()
+    kbd.keyDown('Backspace')
+    expect(kbd.read(0xfe) & 0x01).toBe(0) // row 0 bit 0: Caps Shift
+    expect(kbd.read(0xef) & 0x01).toBe(0) // row 4 bit 0: 0 key
+    kbd.keyUp('Backspace')
+    expect(kbd.read(0xfe) & 0x01).toBe(1)
+    expect(kbd.read(0xef) & 0x01).toBe(1)
+  })
+
+  it('Delete also presses Caps Shift + 0', () => {
+    const kbd = new Keyboard()
+    kbd.keyDown('Delete')
+    expect(kbd.read(0xfe) & 0x01).toBe(0)
+    expect(kbd.read(0xef) & 0x01).toBe(0)
+    kbd.keyUp('Delete')
+    expect(kbd.read(0xef) & 0x01).toBe(1)
+  })
+
+  it('releasing Backspace keeps a separately held Shift pressed', () => {
+    const kbd = new Keyboard()
+    kbd.keyDown('ShiftLeft')
+    kbd.keyDown('Backspace')
+    kbd.keyUp('Backspace')
+    expect(kbd.read(0xfe) & 0x01).toBe(0)
+    kbd.keyUp('ShiftLeft')
+    expect(kbd.read(0xfe) & 0x01).toBe(1)
+  })
+})

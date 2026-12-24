@@ -9,7 +9,7 @@ Requires Node.js 24 or newer.
 ```bash
 npm install
 npm run dev       # dev server at http://localhost:5173
-npm test          # run all tests (29 files / 301 tests)
+npm test          # run all tests (29 files / 305 tests)
 npm run build     # production build
 ```
 
@@ -61,6 +61,7 @@ The emulator fast-boots past the RAM test and lands directly in the BASIC editor
 | `Alt` (left or right) | **Symbol Shift** |
 | `Enter` | **Enter** |
 | `Space` | **Space** |
+| `Backspace` / `Delete` | **DELETE** (Caps + 0) |
 
 ### Cursor and editing
 
@@ -71,6 +72,7 @@ The emulator fast-boots past the RAM test and lands directly in the BASIC editor
 | `Shift + 7` | Caps + 7 | ↑ cursor up |
 | `Shift + 8` | Caps + 8 | → cursor right |
 | `Shift + 0` | Caps + 0 | **DELETE** (backspace) |
+| `Backspace` / `Delete` | Caps + 0 | **DELETE** (alias) |
 | `Shift + 1` | Caps + 1 | **EDIT** (recall last line) |
 | `Shift + 9` | Caps + 9 | **GRAPHICS** mode |
 | `Shift + 2` | Caps + 2 | **CAPS LOCK** toggle |
@@ -217,7 +219,10 @@ tape and cover in the folder are used, and the folder name becomes the title:
   entries that also provide a snapshot load the snapshot and start the tape
   directly. If a BASIC loader asks for keyboard input while the tape is playing
   (for example a POKE menu), the tape pauses automatically and resumes when the
-  prompt is answered.
+  ROM tape loader waits for data again. Multi-load games returning to a ROM
+  wait/title routine also pause the tape until the next load; do not use a
+  `.inicio.z80` snapshot for a multi-load title screen because `.z80` does not
+  store the tape position.
 - A file ending in `.inicio.z80` (for example `Manic Miner.inicio.z80`) is a
   **quick-start snapshot**: it is preferred over normal snapshots and the tape,
   and tape autoplay is disabled for quick-start snapshots. Generate it manually
