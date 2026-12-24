@@ -613,10 +613,10 @@ function renderRomsList(): void {
   }
 
   romsList.innerHTML = roms.map(entry => {
-    const badges: string[] = []
+    const badges: string[] = [`<span class="rom-badge model">${entry.model}K</span>`]
     if (entry.snapshot) badges.push(`<span class="rom-badge snapshot">Snapshot: ${escapeHtml(entry.snapshot.name)}</span>`)
     if (entry.tape) badges.push(`<span class="rom-badge tape">Tape: ${escapeHtml(entry.tape.name)}</span>`)
-    if (badges.length === 0) badges.push('<span class="rom-badge">ROM</span>')
+    if (badges.length === 1) badges.push('<span class="rom-badge">ROM</span>')
 
     const cover = entry.coverUrl
       ? `<img class="rom-cover" src="${escapeHtml(entry.coverUrl)}" alt="">`

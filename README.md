@@ -9,7 +9,7 @@ Requires Node.js 24 or newer.
 ```bash
 npm install
 npm run dev       # dev server at http://localhost:5173
-npm test          # run all tests (34 files / 322 tests)
+npm test          # run all tests (34 files / 326 tests)
 npm run build     # production build
 ```
 
@@ -220,7 +220,7 @@ tape and cover in the folder are used, and the folder name becomes the title:
 }
 ```
 
-- `rom` is resolved against `roms/system/`; if omitted, `48.rom` is preferred. Select `"rom": "128-es.rom"` for a 128K entry; the model is inferred from the ROM size (16 KB = 48K, 32 KB = 128K).
+- `model` can be `"48"` or `"128"`; for a 128K entry set `"model": "128"` (picks the shared `128*.rom`/`.bin`, e.g. `128-es.rom`) or set `"rom": "128-es.rom"` explicitly. The machine itself is inferred from the ROM size (16 KB = 48K, 32 KB = 128K).
 - `autostart: false` loads the entry without starting the emulator.
 - `autoplay: false` loads a tape without pressing play automatically.
 - Tape-only entries automatically type `LOAD ""` in BASIC and start the tape;

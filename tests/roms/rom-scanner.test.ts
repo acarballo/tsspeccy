@@ -71,6 +71,8 @@ describe('RomScanner', () => {
     expect(() => parseGameMetadata({ snapshot: '../game.z80' })).toThrow(/file name/)
     expect(() => parseGameMetadata({ autostart: 'yes' })).toThrow(/boolean/)
     expect(() => parseGameMetadata({ name: 42 })).toThrow(/game\.json/)
+    expect(parseGameMetadata({ model: '128' }).model).toBe('128')
+    expect(() => parseGameMetadata({ model: '64' })).toThrow(/model/)
   })
 
   it('auto-detects snapshot, tape and cover files', () => {
@@ -117,6 +119,12 @@ describe('RomScanner', () => {
     expect(() => pickRomFile(['48.rom'], 'missing.rom')).toThrow(/not found/)
     expect(pickRomFile([])).toBeUndefined()
   })
+
+  it('selects a 128K shared ROM when model is 128', () => {
+    expect(pickRomFile(['48.rom', '128-es.rom'], undefined, '128')).toBe('128-es.rom')
+    expect(pickRomFile(['48.rom', '128-es.rom'], '48.rom', '128')).toBe('48.rom')
+    expect(() => pickRomFile(['48.rom'], undefined, '128')).toThrow(/128K ROM/)
+  })
 })
 
 describe('RomService', () => {
@@ -157,6 +165,7 @@ describe('RomService', () => {
       id: 'arkanoid',
       name: 'Arkanoid',
       description: 'Saved game',
+      model: '48',
       systemRom: { name: '48.rom', url: `${base}system/48.rom` },
       snapshot: { name: 'arkanoid.z80', url: `${base}games/arkanoid/arkanoid.z80` },
       tape: { name: 'tune.tzx', url: `${base}games/arkanoid/tune.tzx` },
@@ -169,6 +178,7 @@ describe('RomService', () => {
       id: 'empty-game',
       name: 'empty-game',
       description: '',
+      model: '48',
       systemRom: { name: '48.rom', url: `${base}system/48.rom` },
       snapshot: { name: 'my game.sna', url: `${base}games/empty-game/my%20game.sna` },
       tape: { name: 'other.tap', url: `${base}games/empty-game/other.tap` },
@@ -201,6 +211,28 @@ describe('RomService', () => {
       url: `${base}games/game/game.tzx`,
     })
     expect(entries[0]!.autoplay).toBe(false)
+  })
+
+  it('uses model 128 to choose the shared 128K ROM', async () => {
+    const base = 'https://example.test/roms/'
+    const routes: Record<string, unknown> = {
+      [`${base}games/`]: [{ name: 'game128', type: 'directory' }],
+      [`${base}system/`]: [
+        { name: '48.rom', type: 'file' },
+        { name: '128-es.rom', type: 'file' },
+      ],
+      [`${base}games/game128/`]: [
+        { name: 'game.json', type: 'file' },
+        { name: 'game.z80', type: 'file' },
+      ],
+      [`${base}games/game128/game.json`]: { name: 'Game 128', model: '128' },
+    }
+    const entries = await discoverRoms(base, fakeFetch(routes))
+    expect(entries[0]!.model).toBe('128')
+    expect(entries[0]!.systemRom).toEqual({
+      name: '128-es.rom',
+      url: `${base}system/128-es.rom`,
+    })
   })
 
   it('fails clearly when no shared ROM is available', async () => {

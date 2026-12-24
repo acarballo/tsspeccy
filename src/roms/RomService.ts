@@ -55,15 +55,17 @@ export async function discoverRoms(
 
     const selected = selectGameFiles(files, metadata)
     const quickSnapshot = selected.snapshot !== undefined && isQuickSnapshotFile(selected.snapshot)
-    const romName = pickRomFile(systemRomFiles, metadata.rom)
+    const romName = pickRomFile(systemRomFiles, metadata.rom, metadata.model)
     if (romName === undefined) {
       throw new Error(`No ROM (*.rom or *.bin) found in ${base}system/ for game "${id}"`)
     }
 
+    const model = metadata.model ?? (romName.toLowerCase().startsWith('128') ? '128' : '48')
     const entry: RomEntry = {
       id,
       name: metadata.name?.trim() || id,
       description: metadata.description ?? '',
+      model,
       systemRom: {
         name: romName,
         url: joinUrl(`${base}system/`, romName),

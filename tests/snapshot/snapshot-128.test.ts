@@ -36,6 +36,44 @@ function buildV3(port7ffd = 0x0a): Uint8Array {
   return out
 }
 
+
+function buildV2(): Uint8Array {
+  const EXT = 23
+  const PAGE = 3 + 0x4000
+  const out = new Uint8Array(32 + EXT + 8 * PAGE)
+  const v = new DataView(out.buffer)
+  v.setUint16(30, EXT, true)
+  v.setUint16(32, 0x2345, true)
+  out[34] = 3 // hardware: 128K (v2 numbering)
+  out[35] = 0x0c
+  let off = 32 + EXT
+  for (let bank = 0; bank < 8; bank++) {
+    out[off] = 0xff; out[off + 1] = 0xff
+    out[off + 2] = bank + 3
+    out.fill(0x20 + bank, off + 3, off + 3 + 0x4000)
+    off += PAGE
+  }
+  return out
+}
+
+function buildSNA128WithDuplicateBank(): Uint8Array {
+  const out = new Uint8Array(147487)
+  const v = new DataView(out.buffer)
+  v.setUint16(23, 0x9000, true)
+  out[26] = 3
+  out.fill(0x15, 27, 27 + 0x4000)              // bank 5
+  out.fill(0x12, 27 + 0x4000, 27 + 0x8000)     // bank 2
+  out.fill(0x15, 27 + 0x8000, 27 + 0xc000)     // bank 5 again (paged)
+  v.setUint16(49179, 0xabcd, true)
+  out[49181] = 0x05 // bank 5 at C000, screen 5
+  let off = 49183
+  for (const bank of [0, 1, 3, 4, 6, 7]) {
+    out.fill(0x40 + bank, off, off + 0x4000)
+    off += 0x4000
+  }
+  return out
+}
+
 describe('Z80 v3 — 128K snapshot', () => {
   it('restores all 8 banks, paging, screen bank and AY registers', () => {
     const t = makeTarget()
@@ -51,6 +89,18 @@ describe('Z80 v3 — 128K snapshot', () => {
     expect(t.ay.getSelectedRegister()).toBe(5)
     expect(t.ay.readRegister(0)).toBe(0x30)
     expect(t.ay.readRegister(15)).toBe(0x3f)
+  })
+})
+
+describe('Z80 v2 — 128K snapshot', () => {
+  it('handles v2 hardware id 3 and 128K page mapping', () => {
+    const t = makeTarget()
+    loadZ80(buildV2(), t)
+    expect(t.mem.model).toBe('128')
+    expect(t.regs.PC).toBe(0x2345)
+    expect(t.mem.readPort7FFD()).toBe(0x0c)
+    expect(t.mem.getBank(0)[0]).toBe(0x20)
+    expect(t.mem.getBank(7)[0]).toBe(0x27)
   })
 })
 
@@ -86,6 +136,18 @@ describe('SNA — 128K snapshot', () => {
     expect(t.mem.getBank(4)[0]).toBe(0x44)
     expect(t.mem.getBank(7)[0]).toBe(0x57)
     expect(t.mem.readScreen(0x4000)).toBe(0x57) // screen bank 7
+  })
+
+  it('supports 147487-byte SNA when bank 5 or 2 is paged', () => {
+    const t = makeTarget()
+    loadSNA(buildSNA128WithDuplicateBank(), t)
+    expect(t.mem.model).toBe('128')
+    expect(t.regs.PC).toBe(0xabcd)
+    expect(t.regs.SP).toBe(0x9000)
+    expect(t.mem.readPort7FFD()).toBe(0x05)
+    expect(t.mem.getBank(5)[0]).toBe(0x15)
+    expect(t.mem.getBank(0)[0]).toBe(0x40)
+    expect(t.mem.getBank(7)[0]).toBe(0x47)
   })
 })
 

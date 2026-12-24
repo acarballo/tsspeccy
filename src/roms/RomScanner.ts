@@ -3,9 +3,12 @@ export interface AutoIndexEntry {
   type: 'file' | 'directory' | 'other'
 }
 
+export type SpectrumModel = '48' | '128'
+
 export interface GameMetadata {
   name?: string
   description?: string
+  model?: SpectrumModel
   rom?: string
   snapshot?: string
   tape?: string
@@ -23,6 +26,7 @@ export interface RomEntry {
   id: string
   name: string
   description: string
+  model: SpectrumModel
   systemRom: RomFile
   snapshot?: RomFile
   tape?: RomFile
@@ -100,6 +104,13 @@ export function parseGameMetadata(raw: unknown): GameMetadata {
   if (name !== undefined) metadata.name = name
   const description = optionalString(record, 'description', true)
   if (description !== undefined) metadata.description = description
+  const model = record['model']
+  if (model !== undefined && model !== null) {
+    if (model !== '48' && model !== '128') {
+      throw new Error('game.json: "model" must be "48" or "128"')
+    }
+    metadata.model = model
+  }
   const rom = optionalFileName(record, 'rom')
   if (rom !== undefined) metadata.rom = rom
   const snapshot = optionalFileName(record, 'snapshot')
@@ -151,13 +162,24 @@ export function selectGameFiles(
   return selected
 }
 
-export function pickRomFile(files: readonly string[], requested?: string): string | undefined {
+export function pickRomFile(
+  files: readonly string[],
+  requested?: string,
+  model?: SpectrumModel,
+): string | undefined {
   const roms = files.filter(file => /\.(rom|bin)$/i.test(file))
   if (requested !== undefined) {
     if (!roms.includes(requested)) {
       throw new Error(`ROM file "${requested}" not found in roms/system`)
     }
     return requested
+  }
+  if (model === '128') {
+    const match = roms.find(file => /^128.*\.(rom|bin)$/i.test(file))
+    if (match === undefined) {
+      throw new Error('No 128K ROM (*.rom or *.bin starting with "128") found in roms/system')
+    }
+    return match
   }
   return roms.find(file => file.toLowerCase() === '48.rom') ?? roms[0]
 }
