@@ -9,7 +9,7 @@ Requires Node.js 24 or newer.
 ```bash
 npm install
 npm run dev       # dev server at http://localhost:5173
-npm test          # run all tests (34 files / 326 tests)
+npm test          # run all tests (34 files / 327 tests)
 npm run build     # production build
 ```
 
@@ -21,7 +21,7 @@ Click **📂 Load ROM** and select a Spectrum ROM file:
 - `48.rom` (16 KB) for a 48K Spectrum.
 - `128-es.rom` (32 KB = two 16 KB ROM pages) for a 128K Spectrum (including Spanish 128 ROM).
 
-The machine model is detected automatically from the ROM size. The 48K ROM fast-boots past the RAM test into BASIC; 128K loads its banked memory, paging port `0x7FFD`, shadow screen and AY-3-8912 registers/sound.
+The machine model is detected automatically from the ROM size. The 48K ROM fast-boots past the RAM test into BASIC; 128K loads its banked memory, paging port `0x7FFD`, shadow screen and AY-3-8912 registers/sound. When a 128K room auto-loads a tape, it boots the 48 BASIC ROM page (ROM1) so 48K loaders such as La Abadía del Crimen can be typed via `LOAD ""`.
 
 ### 2. Load a game
 

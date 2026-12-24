@@ -94,6 +94,11 @@ export class Spectrum {
     this.beeper.setModel(model)
 
     this.mem.loadROM(rom)
+    if (!snapshot && model === '128') {
+      // Tape autoloading on 128K must use the 48 BASIC ROM page (ROM1) so the
+      // 48K single-key keyword entry (LOAD "") and 48K BASIC loaders work.
+      this.mem.writePort7FFD(0x10)
+    }
     if (snapshot) {
       loadSnapshot(snapshot.data, snapshot.filename, {
         regs: this.cpu.regs,

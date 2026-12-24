@@ -42,6 +42,18 @@ describe('Memory — 128K banking and screen', () => {
     expect(mem.getBank(3)[0]).toBe(0x44)
   })
 
+  it('selects ROM page 1 (48 BASIC) with bit 4 of 0x7FFD', () => {
+    const rom = new Uint8Array(0x8000)
+    rom.fill(0x11, 0, 0x4000)
+    rom.fill(0x22, 0x4000)
+    const mem = new Memory('128')
+    mem.loadROM(rom)
+    expect(mem.read(0x0000)).toBe(0x11)
+    mem.writePort7FFD(0x10)
+    expect(mem.read(0x0000)).toBe(0x22)
+    expect(mem.readPort7FFD() & 0x10).toBe(0x10)
+  })
+
   it('selects bank 5 or shadow bank 7 for the ULA screen', () => {
     const mem = new Memory('128')
     mem.loadROM(new Uint8Array(0x8000))
